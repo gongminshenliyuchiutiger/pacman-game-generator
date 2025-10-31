@@ -1,0 +1,2464 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="dynamic-title">神奇小精靈冒險遊戲生成系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 JSZip 和 FileSaver 函式庫用於生成 ZIP 檔案 (僅供生成器使用) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <!-- 引入 Font Awesome 函式庫 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        
+        /* 神奇小精靈遊戲基礎樣式 */
+        body {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            font-family: 'Inter', 'Arial', sans-serif;
+            background: var(--body-background); /* 使用 CSS 變數 */
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: center;
+        }
+
+        #game-container {
+            position: relative;
+            width: 80vw;
+            max-width: 800px;
+            height: 60vw;
+            max-height: 600px;
+            background: #000;
+            border: 4px solid var(--game-border); /* 使用 CSS 變數 */
+            border-radius: 15px;
+            box-shadow: 0 0 20px var(--game-shadow); /* 使用 CSS 變數 */
+            overflow: hidden;
+            touch-action: none;
+            margin-top: 20px;
+        }
+
+        #pacman {
+            position: absolute;
+            width: 5vw;
+            height: 5vw;
+            max-width: 40px;
+            max-height: 40px;
+            background-size: cover; /* 讓圖片覆蓋 */
+            background-position: center;
+            background-repeat: no-repeat;
+            transition: transform 0.1s;
+            z-index: 2;
+            display: flex; /* 為了居中表情符號 */
+            justify-content: center;
+            align-items: center;
+            line-height: 1; /* 調整行高以更好地居中表情符號 */
+            font-size: 0; /* 預設圖片模式下隱藏文字 */
+            /* background-image 將由 JS 動態設定 */
+        }
+        #pacman.is-emoji {
+            background-image: none !important; /* 如果是表情符號，移除背景圖 */
+            font-size: 2em; /* 表情符號字體放大 */
+            color: inherit; /* 讓表情符號顯示顏色 */
+        }
+        #pacman.is-image {
+            font-size: 0; /* 如果是圖片，隱藏任何文字 */
+            /* background-image 將由 JS 動態設定 */
+        }
+
+
+        .dot {
+            position: absolute;
+            width: 1.5vw;
+            height: 1.5vw;
+            max-width: 12px;
+            max-height: 12px;
+            background: var(--dot-gradient); /* 預設圓點背景 (如果沒有自定義 asset) */
+            border-radius: 50%;
+            z-index: 1;
+            display: flex; /* 為了居中表情符號 */
+            justify-content: center;
+            align-items: center;
+            font-size: 0; /* 預設圖片模式下隱藏文字 */
+            color: transparent; /* 預設文字透明，除非有表情符號 */
+            background-size: cover; /* 確保圖片點能覆蓋 */
+            background-position: center;
+            background-repeat: no-repeat;
+            line-height: 1; /* 調整行高以更好地居中表情符號 */
+        }
+        .dot.is-image {
+            background-color: transparent; /* 圖片點不需要預設圓點背景色 */
+            color: transparent; /* 圖片點沒有文字 */
+            /* background-image 將由 JS 動態設定 */
+            background: transparent; /* Ensure no default gradient */
+        }
+        .dot.is-emoji {
+            background: transparent; /* 表情符號點的背景透明 */
+            background-image: none !important; /* 移除圖片背景 */
+            color: inherit; /* 讓表情符號顯示顏色 */
+            font-size: 1.2em; /* 表情符號字體放大 */
+        }
+
+
+        .eat-effect {
+            position: absolute;
+            width: 2.5vw;
+            height: 2.5vw;
+            max-width: 20px;
+            max-height: 20px;
+            background: var(--eat-effect); /* 使用 CSS 變數 */
+            border-radius: 50%;
+            animation: eatAnimation 0.5s ease-out forwards;
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        @keyframes eatAnimation {
+            0% { transform: scale(0.1); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+
+        .ghost {
+            position: absolute;
+            width: 5vw;
+            height: 5vw;
+            max-width: 40px;
+            max-height: 40px;
+            background-size: cover; /* 讓圖片覆蓋 */
+            background-position: center;
+            background-repeat: no-repeat;
+            transition: left 0.1s, top 0.1s;
+            z-index: 2;
+            display: flex; /* 為了居中表情符號 */
+            justify-content: center;
+            align-items: center;
+            line-height: 1; /* 調整行高以更好地居中表情符號 */
+            font-size: 0; /* 預設圖片模式下隱藏文字 */
+            /* background-image 將由 JS 動態設定 */
+        }
+        #ghost.is-emoji {
+            background-image: none !important; /* 如果是表情符號，移除背景圖 */
+            font-size: 2em; /* 表情符號字體放大 */
+            color: inherit; /* 讓表情符號顯示顏色 */
+        }
+        #ghost.is-image { 
+            font-size: 0; /* 如果是圖片，隱藏任何文字 */
+            /* background-image 將由 JS 動態設定 */
+        }
+
+
+        #game-message {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: clamp(24px, 6vw, 48px);
+            font-weight: bold;
+            text-shadow: var(--message-text-shadow); /* 使用 CSS 變數 */
+            background: var(--message-bg); /* 使用 CSS 變數 */
+            padding: 2vw 4vw;
+            border-radius: 10px;
+            display: none;
+            z-index: 10;
+            text-align: center;
+            background: var(--message-text-gradient); /* 使用 CSS 變數 */
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            box-shadow: 
+                0 0 10px rgba(255, 0, 0, 0.8),
+                0 0 20px rgba(255, 165, 0, 0.8),
+                0 0 30px rgba(255, 255, 0, 0.8),
+                0 0 40px rgba(0, 255, 0, 0.8),
+                0 0 50px rgba(0, 255, 255, 0.8),
+                0 0 60px rgba(0, 0, 255, 0.8),
+                0 0 70px rgba(255, 0, 255, 0.8);
+            line-height: 1.2;
+        }
+
+        #game-message.failure {
+            color: var(--failure-message-color); /* 使用 CSS 變數 */
+            background: none;
+            -webkit-background-clip: initial;
+            background-clip: initial;
+            box-shadow: none;
+        }
+
+        #start-btn, #restart-btn, #next-level-btn {
+            display: none;
+            position: absolute;
+            top: 60%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 1vw 2vw;
+            border: none;
+            border-radius: 5px;
+            font-size: clamp(14px, 2.5vw, 18px);
+            font-weight: bold;
+            color: #000;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            z-index: 10;
+        }
+
+        #start-btn {
+            display: block; /* Initially visible for generator preview */
+            background-color: var(--button-start); /* 使用 CSS 變數 */
+        }
+
+        #start-btn:hover {
+            background-color: var(--button-start-hover); /* 使用 CSS 變數 */
+        }
+
+        #restart-btn {
+            background-color: var(--button-restart); /* 使用 CSS 變數 */
+        }
+
+        #restart-btn:hover {
+            background-color: var(--button-restart-hover); /* 使用 CSS 變數 */
+        }
+
+        #next-level-btn {
+            background-color: var(--button-next); /* 使用 CSS 變數 */
+        }
+
+        #next-level-btn:hover {
+            background-color: var(--button-next-hover); /* 使用 CSS 變數 */
+        }
+
+        #header {
+            text-align: center;
+            margin-bottom: 1vw;
+            width: 80vw;
+            max-width: 800px;
+        }
+
+        #game-title-display {
+            color: var(--header-title-color); /* 使用 CSS 變數 */
+            font-size: clamp(20px, 4vw, 32px);
+            font-weight: bold;
+            text-shadow: var(--header-title-shadow); /* 使用 CSS 變數 */
+        }
+
+        #game-stats {
+            margin-top: 0.5vw;
+            text-align: center;
+        }
+
+        #stats-row {
+            font-size: clamp(14px, 2.5vw, 20px);
+            font-weight: bold;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+        }
+
+        .stat-item.score { color: var(--stat-score-color); } /* 使用 CSS 變數 */
+        .stat-item.level { color: var(--stat-level-color); } /* 使用 CSS 變數 */
+        .stat-item.timer { color: var(--stat-timer-color); } /* 使用 CSS 變數 */
+
+        #instructions {
+            color: var(--instructions-color); /* 使用 CSS 變數 */
+            font-size: clamp(12px, 2vw, 16px);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+            background: var(--instructions-bg); /* 使用 CSS 變數 */
+            padding: 0.3vw 1vw;
+            border-radius: 10px;
+            white-space: nowrap;
+            display: none; /* Initially hidden, shown by JS */
+            margin-top: 0.5vw;
+            text-align: center;
+        }
+
+        #instructions span {
+            font-weight: bold;
+        }
+        .ghost-count { color: var(--ghost-count-color); } /* 使用 CSS 變數 */
+        .ghost-speed { color: var(--ghost-speed-color); } /* 使用 CSS 變數 */
+        .time-limit { color: var(--time-limit-color); } /* 使用 CSS 變數 */
+        .dot-goal { color: var(--dot-goal-color); } /* 使用 CSS 變數 */
+
+        #game-footer-display {
+            color: var(--footer-color); /* 使用 CSS 變數 */
+            margin-top: 2vw;
+            font-size: clamp(12px, 2vw, 16px);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        /* 虛擬搖桿樣式 */
+        #joystick-container {
+            position: relative;
+            width: 120px;
+            height: 120px;
+            margin-top: 1vw;
+            display: none; /* Initially hidden, shown when game starts */
+        }
+
+        #joystick-base {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: var(--joystick-base); /* 使用 CSS 變數 */
+            border-radius: 50%;
+            border: 2px solid var(--joystick-base-border); /* 使用 CSS 變數 */
+        }
+
+        #joystick {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: var(--joystick-knob); /* 使用 CSS 變數 */
+            border-radius: 50%;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            touch-action: none;
+        }
+
+        @media (max-width: 600px) {
+            #game-container { width: 90vw; height: 67.5vw; }
+            #pacman, .ghost { width: 6vw; height: 6vw; }
+            .dot { width: 2vw; height: 2vw; }
+            #start-btn, #restart-btn, #next-level-btn { padding: 2vw 4vw; }
+            #stats-row { font-size: clamp(12px, 2vw, 16px); }
+            #instructions { font-size: clamp(10px, 1.8vw, 14px); }
+            #joystick-container { width: 100px; height: 100px; }
+            #joystick { width: 30px; height: 30px; }
+        }
+
+        /* GENERATOR STYLES */
+        .overall-container {
+            width: 100%;
+            max-width: 900px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            box-sizing: border-box;
+            gap: 20px;
+        }
+
+        .main-page-title {
+            font-size: clamp(2rem, 5vw, 3.5rem);
+            font-weight: 900;
+            color: #ffd700;
+            text-shadow: 4px 4px #1a1a1a;
+            text-align: center;
+            line-height: 1.2;
+            margin-bottom: 20px;
+            white-space: nowrap; /* Keep title on one line */
+        }
+        
+        .generator-toggle {
+            background-color: #00ffff;
+            color: #000;
+            padding: 10px 15px;
+            border: 3px solid #ffd700;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+
+        .generator-toggle:hover {
+            background-color: #00cccc;
+        }
+
+        .generator-panel {
+            width: 100%;
+            max-width: 750px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            border: 5px solid #ffd700;
+            display: none; /* Hidden by default */
+            flex-direction: column;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .generator-panel.is-open {
+            display: flex; /* Show when toggled */
+        }
+
+        .generator-panel h2 {
+            text-align: center;
+            color: #1a1a1a;
+            font-size: 1.75rem;
+        }
+        .config-group {
+            border: 1px solid #ddd;
+            padding: 15px;
+            border-radius: 8px;
+            background-color: #f9f9f9;
+        }
+        .config-group h3 {
+            font-size: 1.25rem;
+            font-weight: bold;
+            color: #2d2d2d;
+            margin-bottom: 10px;
+        }
+        .config-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .config-item {
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+            min-width: 150px;
+            color: #2d2d2d;
+        }
+        .config-item label {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .config-item input[type="text"], .config-item input[type="number"] {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background-color: #fff;
+        }
+        .config-item input[type="file"] {
+            padding: 4px; /* Slightly less padding for file input */
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background-color: #fff;
+        }
+        .config-item textarea {
+            width: 100%;
+            min-height: 100px; /* Adjusted textarea height */
+            padding: 10px;
+            border: 2px solid #a0a0a0;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 0.9rem;
+            resize: vertical;
+            white-space: pre;
+            overflow-wrap: normal;
+            overflow-x: auto;
+        }
+        .asset-input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            border: 1px dashed #ccc;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 10px; /* Space between dynamic entries */
+        }
+        .asset-input-group .input-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .asset-input-group .input-row input[type="file"] {
+            flex-grow: 1;
+        }
+        .asset-input-group .remove-button {
+            background-color: #ff4444;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: background-color 0.2s;
+        }
+        .asset-input-group .remove-button:hover {
+            background-color: #cc3333;
+        }
+        .add-item-button {
+            background-color: #4CAF50; /* Green */
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background-color 0.2s;
+            margin-top: 10px;
+        }
+        .add-item-button:hover {
+            background-color: #45a049;
+        }
+
+
+        .theme-button {
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s, outline 0.1s;
+            outline: 2px solid transparent;
+        }
+        .theme-button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        .theme-button.selected-theme {
+            outline: 3px solid #00ffff;
+            box-shadow: 0 0 0 2px #ffd700;
+        }
+
+        #apply-settings-btn {
+            background-color: #ffd700;
+            color: #000;
+            border: 2px solid #ccaa00;
+            box-shadow: 0 4px #7a7a7a4d;
+            padding: 12px 25px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        #apply-settings-btn:active {
+            background-color: #ccaa00;
+            transform: translateY(2px);
+            box-shadow: 0 2px #7a7a7a4d;
+        }
+
+        #download-zip-btn {
+            background-color: #00ff00;
+            color: #000;
+            padding: 12px;
+            border: 2px solid #00aa00;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s;
+            margin-top: 10px;
+            font-size: 1.1rem;
+            opacity: 0.5; /* Disabled by default */
+            cursor: not-allowed;
+        }
+        #download-zip-btn.ready {
+            opacity: 1;
+            cursor: pointer;
+        }
+        #download-zip-btn:hover.ready {
+            background-color: #00cc00;
+        }
+
+
+        .generator-message {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 6px;
+            font-weight: bold;
+            min-height: 20px;
+            text-align: center;
+        }
+
+        .generator-message.success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+
+        .generator-message.error {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+
+        .liyuchill-mascot {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1000;
+            width: 120px;
+            height: 120px;
+            cursor: pointer;
+            transition: transform 0.2s ease-in-out;
+            display: none; /* Hidden by default, shown by JS */
+        }
+        .liyuchill-mascot img {
+            width: 100%;
+            height: 100%;
+            transition: filter 0.5s ease-in-out;
+        }
+
+        .liyuchill-mascot:hover {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+            transform: translate3d(0, 0, 0);
+            backface-visibility: hidden;
+            perspective: 1000px;
+        }
+
+        .liyuchill-mascot:hover img {
+            filter: none;
+            animation: neon-glow 1.5s ease-in-out infinite alternate;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        @keyframes neon-glow {
+            0% {
+                filter: hue-rotate(0deg) drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px #f0f);
+            }
+            100% {
+                filter: hue-rotate(360deg) drop-shadow(0 0 10px #fff) drop-shadow(0 0 20px #0ff);
+            }
+        }
+        
+        @media (max-width: 640px) {
+            #start-btn, #restart-btn, #next-level-btn { padding: 2vw 4vw; }
+            #stats-row { font-size: clamp(12px, 2vw, 16px); }
+            #instructions { font-size: clamp(10px, 1.8vw, 14px); }
+        }
+    </style>
+</head>
+<body>
+    <div class="overall-container">
+
+        <!-- 生成器主標題 -->
+        <h1 class="main-page-title" id="main-generator-title">
+            神奇小精靈冒險遊戲生成系統
+        </h1>
+        
+        <!-- GENERATOR TOOL START -->
+        <button id="generator-toggle" class="generator-toggle"><i class="fa-solid fa-gear"></i> 編輯介面 (點擊展開)</button>
+        <div id="generator-panel" class="generator-panel">
+            <h2 class="text-xl font-bold text-dark-blue-text mb-4 text-center"><i class="fa-solid fa-cog mr-2"></i>遊戲參數設定</h2>
+
+            <!-- 1. 介面與外觀設定 -->
+            <div class="config-group">
+                <h3><i class="fa-solid fa-palette mr-2"></i>介面與外觀</h3>
+                <div class="config-row">
+                    <div class="config-item w-full">
+                        <label for="game-title-input">遊戲標題:</label>
+                        <input type="text" id="game-title-input" value="神奇小精靈冒險遊戲系統">
+                    </div>
+                    <div class="config-item w-full">
+                        <label for="footer-text-input">頁尾版權文字:</label>
+                        <input type="text" id="footer-text-input" value="Copyright © Liyuchiutiger Gongminshen">
+                    </div>
+                    <div class="config-item w-full">
+                        <label class="block mb-2 font-bold">選擇配色風格:</label>
+                        <div id="theme-buttons" class="flex flex-wrap gap-2">
+                            <!-- Theme buttons will be generated here by JavaScript -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 遊戲數值設定 -->
+            <div class="config-group">
+                <h3><i class="fa-solid fa-calculator mr-2"></i>遊戲數值設定</h3>
+                <div class="config-row">
+                    <div class="config-item">
+                        <label for="initial-level-input">初始關卡:</label>
+                        <input type="number" id="initial-level-input" min="1" step="1" value="1">
+                    </div>
+                    <div class="config-item">
+                        <label for="pacman-speed-input">小精靈速度:</label>
+                        <input type="number" id="pacman-speed-input" min="1" max="10" step="1" value="5">
+                    </div>
+                    <div class="config-item">
+                        <label for="base-time-limit-input">基礎時間限制 (秒):</label>
+                        <input type="number" id="base-time-limit-input" min="10" step="5" value="20">
+                    </div>
+                    <div class="config-item">
+                        <label for="total-dots-input">總食物點數:</label>
+                        <input type="number" id="total-dots-input" min="10" step="5" value="30">
+                    </div>
+                    <div class="config-item">
+                        <label for="dots-to-win-base-input">過關點數目標 (基礎):</label>
+                        <input type="number" id="dots-to-win-base-input" min="5" step="1" value="10">
+                    </div>
+                    <div class="config-item">
+                        <label for="ghost-base-speed-input">惡魔基礎速度:</label>
+                        <input type="number" id="ghost-base-speed-input" min="1" max="10" step="0.5" value="3.5">
+                    </div>
+                    <div class="config-item">
+                        <label for="max-level-input">最大關卡:</label>
+                        <input type="number" id="max-level-input" min="5" max="30" step="1" value="15">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 角色外觀設定 -->
+            <div class="config-group">
+                <h3><i class="fa-solid fa-user-circle mr-2"></i>角色外觀設定</h3>
+                <div class="config-row flex-col gap-4">
+                    <!-- Pac-Man Asset -->
+                    <div class="config-item w-full bg-gray-100 p-3 rounded-md">
+                        <label class="block mb-2 font-bold">小精靈 (Pac-Man) 外觀:</label>
+                        <div class="flex items-center gap-2 mb-2">
+                            <input type="file" id="pacman-image-upload" accept="image/*" class="flex-grow">
+                            <button type="button" id="pacman-clear-file" class="text-red-500 hover:text-red-700 font-bold">清空</button>
+                        </div>
+                        <label for="pacman-asset-text" class="block text-sm mb-1">或直接輸入 Base64 圖片數據 / 表情符號:</label>
+                        <textarea id="pacman-asset-text" rows="2" class="w-full asset-text-input" placeholder="例如: 🚀 或 data:image/png;base64,... (不再支援直接貼上圖片網址 URL)"></textarea>
+                        <div class="mt-2 text-sm text-gray-600">預覽: <span id="pacman-asset-preview" class="inline-block w-8 h-8 align-middle bg-contain bg-center bg-no-repeat text-2xl text-center leading-8 border border-gray-400 rounded"></span></div>
+                    </div>
+
+                    <!-- Ghost Assets -->
+                    <div class="config-item w-full bg-gray-100 p-3 rounded-md">
+                        <label class="block mb-2 font-bold">惡魔 (Ghost) 外觀列表:</label>
+                        <p class="text-sm text-gray-600 mb-2">
+                            惡魔的圖片 (Base64) 或表情符號列表。遊戲會隨機從中選取一個惡魔外觀給每一個幽靈。<br>
+                            **asset** 欄位可填寫 Base64 圖片數據 或 表情符號。(不再支援圖片網址 URL)
+                        </p>
+                        <div id="ghost-assets-container" class="flex flex-col gap-4">
+                            <!-- Dynamic Ghost Assets will be appended here -->
+                        </div>
+                        <button type="button" id="add-ghost-asset" class="add-item-button mt-4"><i class="fa-solid fa-plus mr-2"></i>新增惡魔外觀</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. 食物精靈池設定 -->
+            <div class="config-group">
+                <h3><i class="fa-solid fa-boxes-stacked mr-2"></i>食物精靈池設定</h3>
+                <p class="text-sm text-gray-600 mb-2">
+                    定義食物點的種類。**asset** 欄位可填寫 Base64 圖片數據 或 單一表情符號/符號 (Emoji/Symbol)。<br>
+                    **rate** 必須是 $0$ 到 $1$ 之間的小數。總機率會自動按比例調整。(不再支援圖片網址 URL)
+                </p>
+                <div id="sprite-entries-container" class="flex flex-col gap-4">
+                    <!-- Dynamic Sprite Entries will be appended here -->
+                </div>
+                <button type="button" id="add-sprite-entry" class="add-item-button mt-4"><i class="fa-solid fa-plus mr-2"></i>新增食物精靈</button>
+            </div>
+
+            <!-- Image to Base64 Converter Helper -->
+            <div class="config-group">
+                <h3><i class="fa-solid fa-image mr-2"></i>圖片轉 Base64 輔助工具</h3>
+                <p class="text-sm text-gray-600 mb-2">上傳圖片，將自動轉換為 Base64 數據，可複製貼入上方的設定中。</p>
+                <input type="file" id="base64-image-upload" accept="image/*" class="w-full mb-2">
+                <textarea id="base64-output" rows="3" class="w-full" readonly placeholder="Base64 圖片數據將顯示在此"></textarea>
+                <div class="mt-2 text-sm text-gray-600">預覽: <span id="base64-preview" class="inline-block w-8 h-8 align-middle bg-contain bg-center bg-no-repeat text-2xl text-center leading-8 border border-gray-400 rounded"></span></div>
+            </div>
+
+            <button id="apply-settings-btn" class="control-button">套用所有設定並重置遊戲</button>
+            <button id="download-zip-btn" class="control-button" disabled><i class="fa-solid fa-download"></i> 下載遊戲 (.zip)</button>
+            <div id="generator-message" class="generator-message"></div>
+        </div>
+        <!-- GENERATOR TOOL END -->
+
+        <!-- GAME SECTION START (神奇小精靈冒險遊戲實時預覽) -->
+        <div id="header">
+            <div id="game-title-display">神奇小精靈冒險遊戲系統</div>
+            <div id="game-stats">
+                <div id="stats-row">
+                    <span class="stat-item score" id="score-display">🌟 累積分數: 0</span>｜
+                    <span class="stat-item level" id="level-display">⚔️ 目前關卡: 1</span>｜
+                    <span class="stat-item timer" id="timer-display">⏱️ 剩餘時間: 20秒</span>
+                </div>
+                <div id="instructions">關卡情境：惡魔<span class="ghost-count">2</span>個，速度<span class="ghost-speed">3.5</span>｜過關條件：在<span class="time-limit">20</span>秒內吃完<span class="dot-goal">10</span>個食物點</div>
+            </div>
+        </div>
+        <div id="game-container">
+            <div id="pacman"></div>
+            <div id="game-message"></div>
+            <button id="start-btn">開始遊戲</button>
+            <button id="restart-btn">再試一次</button>
+            <button id="next-level-btn">進入下一關</button>
+        </div>
+        <div id="joystick-container">
+            <div id="joystick-base"></div>
+            <div id="joystick"></div>
+        </div>
+        <div id="game-footer-display">Copyright © Liyuchiutiger Gongminshen</div>
+        <!-- GAME SECTION END -->
+    </div>
+
+    <!-- 吉祥物 -->
+    <div id="liyuchill-mascot" class="liyuchill-mascot">
+        <img src="image/LiyuChillGuy.svg" alt="LiyuChillGuy Mascot">
+    </div>
+
+    <!-- 生成器頁面專屬版權 (放在 body 最底部) -->
+    <footer id="generator-copyright" class="text-center text-xs text-yellow-500 mt-10 p-2">
+        Copyright © Liyuchiutiger Gongminshen
+    </footer>
+
+    <script>
+        // --- GLOBAL HELPER FUNCTIONS FOR ASSET TYPE CHECKING ---
+        function isBase64Image(asset) {
+            return asset && asset.startsWith('data:image/');
+        }
+        function isEmoji(asset) {
+            // Simplified emoji regex, checking for common emoji blocks and presentation selectors
+            const emojiRegex = /(\p{Emoji_Presentation}|\p{Emoji}\p{EMod}*|\u00a9|\u00ae|[\u2000-\u3300]|\ud83c[\ud000-\udfff]|\ud83d[\ud000-\udfff]|\ud83e[\ud000-\udfff])/u;
+            // Emojis are typically short, limiting length helps prevent misinterpreting long strings
+            return asset && asset.length <= 10 && emojiRegex.test(asset); 
+        }
+        function isDefaultImagePath(asset) {
+            return asset === 'image/pacman.svg' || asset === 'image/ghost.svg';
+        }
+
+        // --- CONFIGURATION DEFAULTS (Will be hardcoded into downloaded game) ---
+        let gameConfig = {
+            title: "神奇小精靈冒險遊戲系統",
+            footerText: "Copyright © Liyuchiutiger Gongminshen",
+            theme: "dark_retro",
+            initialLevel: 1,
+            pacmanSpeed: 5,
+            baseTimeLimit: 20,
+            totalDots: 30,
+            dotsToWinBase: 10,
+            ghostBaseSpeed: 3.5,
+            maxLevel: 15,
+            pacmanAsset: 'image/pacman.svg',
+            ghostAssets: ['image/ghost.svg']
+        };
+
+        // Default SPRITE_POOL (user customizable)
+        let SPRITE_POOL = [
+            { name: "櫻桃", rate: 0.3, asset: "🍒", score: 10 },
+            { name: "草莓", rate: 0.25, asset: "🍓", score: 20 },
+            { name: "蘋果", rate: 0.2, asset: "🍎", "score": 30 },
+            { name: "香蕉", rate: 0.15, asset: "🍌", score: 40 },
+            { name: "鑽石", rate: 0.1, asset: "💎", score: 100 }
+        ];
+        let SPRITE_CUMULATIVE_RATES = []; // Will be calculated based on SPRITE_POOL
+
+        const JOYSTICK_RADIUS = 60; // 搖桿底座半徑（桌面版）
+
+        // --- DOM ELEMENTS (for Pac-Man Game) ---
+        const gameContainer = document.getElementById('game-container');
+        const pacman = document.getElementById('pacman');
+        const scoreDisplay = document.getElementById('score-display');
+        const timerDisplay = document.getElementById('timer-display');
+        const levelDisplay = document.getElementById('level-display');
+        const instructions = document.getElementById('instructions');
+        const gameMessage = document.getElementById('game-message');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const nextLevelBtn = document.getElementById('next-level-btn');
+        const joystickContainer = document.getElementById('joystick-container');
+        const joystick = document.getElementById('joystick');
+        const gameTitleDisplay = document.getElementById('game-title-display');
+        const gameFooterDisplay = document.getElementById('game-footer-display');
+        const downloadZipBtn = document.getElementById('download-zip-btn'); // For enabling/disabling
+
+        // --- GAME CLASS (from original Pac-Man game) ---
+        class Game {
+            constructor() {
+                this.score = 0;
+                this.level = gameConfig.initialLevel;
+                this.timeLeft = gameConfig.baseTimeLimit - (this.level - 1);
+                this.gameActive = false;
+                this.pacmanX = 0;
+                this.pacmanY = 0;
+                this.ghosts = [];
+                this.ghostStates = [];
+                this.dotsToWin = gameConfig.dotsToWinBase + (this.level - 1);
+                this.touchDeltaX = 0;
+                this.touchDeltaY = 0;
+                this.mouseDown = false;
+                this.mouseTargetX = 0;
+                this.mouseTargetY = 0;
+                this.joystickActive = false;
+                this.joystickDeltaX = 0;
+                this.joystickDeltaY = 0;
+                this.timerIntervalId = null;
+                this.pacmanAnimationFrameId = null;
+                this.ghostAnimationFrameIds = [];
+                this.dotsLeft = 0;
+                console.log('Game instance created.');
+            }
+
+            getContainerDimensions() {
+                return { width: gameContainer.offsetWidth, height: gameContainer.offsetWidth * (3/4) }; // Maintain 4:3 aspect ratio
+            }
+
+            resetGameArea() {
+                console.log('Resetting game area...');
+                if (this.timerIntervalId) {
+                    clearInterval(this.timerIntervalId);
+                    this.timerIntervalId = null;
+                }
+                if (this.pacmanAnimationFrameId) {
+                    cancelAnimationFrame(this.pacmanAnimationFrameId);
+                    this.pacmanAnimationFrameId = null;
+                }
+                this.ghostAnimationFrameIds.forEach(id => {
+                    if (id) cancelAnimationFrame(id);
+                });
+                this.ghostAnimationFrameIds = [];
+
+                document.querySelectorAll('.dot').forEach(dot => dot.remove());
+                this.ghosts.forEach(ghost => ghost.remove());
+                this.ghosts = [];
+                this.ghostStates = [];
+                console.log('Game area reset complete.');
+            }
+
+            setAsset(element, assetString) {
+                element.classList.remove('is-image', 'is-emoji');
+                element.textContent = ''; // Clear text content
+
+                if (isBase64Image(assetString) || isDefaultImagePath(assetString)) {
+                    element.classList.add('is-image');
+                    element.style.backgroundImage = `url('${assetString}')`;
+                } else if (isEmoji(assetString)) {
+                    element.classList.add('is-emoji');
+                    element.textContent = assetString;
+                    element.style.backgroundImage = 'none'; // Ensure no background image
+                } else {
+                    // Fallback behavior if asset string is unrecognized or empty
+                    element.classList.add('is-emoji'); // Treat as emoji or simple text
+                    element.textContent = '？'; // Placeholder for invalid asset
+                    element.style.backgroundImage = 'none';
+                    console.warn(`Unrecognized asset format: ${assetString}. Displaying placeholder.`);
+                }
+            }
+
+
+            setInitialPositions() {
+                console.log('Setting initial positions...');
+                const { width, height } = this.getContainerDimensions();
+                const pacmanSize = pacman.offsetWidth || 40; // Fallback to 40px
+                this.pacmanX = 0;
+                this.pacmanY = 0;
+                pacman.style.left = `${this.pacmanX}px`;
+                pacman.style.top = `${this.pacmanY}px`;
+                pacman.style.transform = 'rotate(0deg)';
+                // Set Pac-Man asset
+                this.setAsset(pacman, gameConfig.pacmanAsset);
+
+                const ghostCount = Math.min(2 + Math.floor(this.level / 2), 5);
+                console.log(`Creating ${ghostCount} ghosts for level ${this.level}.`);
+                for (let i = 0; i < ghostCount; i++) {
+                    const ghost = document.createElement('div');
+                    ghost.className = 'ghost';
+                    gameContainer.appendChild(ghost);
+                    this.ghosts.push(ghost);
+                    
+                    // Set Ghost asset, cycling through the ghostAssets
+                    const ghostAsset = gameConfig.ghostAssets.length > 0 ? 
+                                       gameConfig.ghostAssets[i % gameConfig.ghostAssets.length] : 
+                                       'image/ghost.svg'; // Fallback to default
+                    this.setAsset(ghost, ghostAsset);
+
+                    const initialGhostSize = ghost.offsetWidth || 40; // Fallback to 40px
+
+                    const x = Math.min(width / 2 + (i * 50), width - initialGhostSize);
+                    const y = Math.min(height / 2 + (i * 50), height - initialGhostSize);
+                    this.ghostStates.push({ x, y });
+                    ghost.style.left = `${x}px`;
+                    ghost.style.top = `${y}px`;
+                    console.log(`Ghost ${i} initialized at (${x}, ${y}) with asset: ${ghostAsset.substring(0, Math.min(ghostAsset.length, 30))}...`);
+                }
+            }
+
+            determineSprite() {
+                if (SPRITE_POOL.length === 0 || SPRITE_CUMULATIVE_RATES.length === 0) {
+                    console.warn('SPRITE_POOL or SPRITE_CUMULATIVE_RATES is empty. Using fallback sprite.');
+                    return { name: "通用點", asset: "●", score: 10 }; // Fallback
+                }
+                const r = Math.random();
+                // Find the first sprite whose cumulative rate is greater than or equal to r
+                const spriteIndex = SPRITE_CUMULATIVE_RATES.findIndex(cumulativeRate => r <= cumulativeRate);
+                return SPRITE_POOL[spriteIndex >= 0 ? spriteIndex : SPRITE_POOL.length - 1]; 
+            }
+
+            createDots() {
+                console.log('Creating dots...');
+                const { width, height } = this.getContainerDimensions();
+                for (let i = 0; i < gameConfig.totalDots; i++) {
+                    const sprite = this.determineSprite();
+                    const dot = document.createElement('div');
+                    dot.className = 'dot';
+                    dot.style.left = `${Math.random() * (width - 12)}px`;
+                    dot.style.top = `${Math.random() * (height - 12)}px`;
+                    
+                    // Store sprite data on the dot element
+                    dot.dataset.score = sprite.score;
+                    dot.dataset.name = sprite.name;
+
+                    if (isBase64Image(sprite.asset) || isDefaultImagePath(sprite.asset)) {
+                        dot.classList.add('is-image');
+                        dot.style.backgroundImage = `url('${sprite.asset}')`;
+                    } else if (isEmoji(sprite.asset)) {
+                        dot.classList.add('is-emoji');
+                        dot.textContent = sprite.asset;
+                    } else {
+                        // Fallback to default dot gradient and a placeholder emoji
+                        dot.textContent = '？'; // Indicate invalid sprite asset
+                        dot.classList.add('is-emoji');
+                        console.warn(`Unrecognized sprite asset format: ${sprite.asset}. Displaying default dot.`);
+                    }
+                    
+                    gameContainer.appendChild(dot);
+                }
+                this.dotsLeft = document.querySelectorAll('.dot').length;
+                console.log(`${this.dotsLeft} dots created.`);
+            }
+
+            createEatEffect(x, y) {
+                const effect = document.createElement('div');
+                effect.className = 'eat-effect';
+                effect.style.left = `${x}`; // Use current x,y for eat effect
+                effect.style.top = `${y}`;
+                gameContainer.appendChild(effect);
+                setTimeout(() => effect.remove(), 500);
+            }
+
+            updateInstructions() {
+                const ghostCount = Math.min(2 + Math.floor(this.level / 2), 5);
+                const ghostSpeed = (gameConfig.ghostBaseSpeed + this.level * 0.5).toFixed(1);
+                instructions.innerHTML = `關卡情境：惡魔<span class="ghost-count">${ghostCount}</span>個，速度<span class="ghost-speed">${ghostSpeed}</span>｜過關條件：在<span class="time-limit">${this.timeLeft}</span>秒內吃完<span class="dot-goal">${this.dotsToWin}</span>個食物點`;
+                instructions.style.display = 'block';
+            }
+
+            checkCollision() {
+                if (!this.gameActive) return;
+
+                const pacmanRect = pacman.getBoundingClientRect();
+                document.querySelectorAll('.dot').forEach(dot => {
+                    const dotRect = dot.getBoundingClientRect();
+                    if (pacmanRect.left < dotRect.right && pacmanRect.right > dotRect.left &&
+                        pacmanRect.top < dotRect.bottom && pacmanRect.bottom > dotRect.top) {
+                        
+                        // Get exact center of pacman for eat effect
+                        const pacmanCenterX = this.pacmanX + pacman.offsetWidth / 2;
+                        const pacmanCenterY = this.pacmanY + pacman.offsetHeight / 2;
+                        this.createEatEffect(`${pacmanCenterX - 10}px`, `${pacmanCenterY - 10}px`);
+                        
+                        // Get score from the dot's dataset
+                        const dotScore = parseInt(dot.dataset.score || 10); // Default to 10 if not set
+                        dot.remove();
+                        this.score += dotScore;
+                        this.dotsLeft--;
+                        scoreDisplay.textContent = `🌟 累積分數：${this.score}`;
+                        if (gameConfig.totalDots - this.dotsLeft >= this.dotsToWin) {
+                            this.end(true);
+                        }
+                    }
+                });
+
+                this.ghosts.forEach(ghost => {
+                    const ghostRect = ghost.getBoundingClientRect();
+                    if (pacmanRect.left < ghostRect.right && pacmanRect.right > ghostRect.left &&
+                        pacmanRect.top < ghostRect.bottom && pacmanRect.bottom > ghostRect.top) {
+                        console.log('Collision with ghost! Game Over.');
+                        this.end(false);
+                    }
+                });
+            }
+
+            movePacmanByKey(direction) {
+                if (!this.gameActive) return;
+                const { width, height } = this.getContainerDimensions();
+                const pacmanSize = pacman.offsetWidth;
+                const speed = gameConfig.pacmanSpeed;
+
+                // Create a temporary object for proposed new position
+                let newPacmanX = this.pacmanX;
+                let newPacmanY = this.pacmanY;
+                let rotation = pacman.style.transform;
+
+                switch (direction) {
+                    case 'ArrowUp':
+                        newPacmanY = Math.max(0, this.pacmanY - speed);
+                        rotation = 'rotate(-90deg)';
+                        break;
+                    case 'ArrowDown':
+                        newPacmanY = Math.min(height - pacmanSize, this.pacmanY + speed);
+                        rotation = 'rotate(90deg)';
+                        break;
+                    case 'ArrowLeft':
+                        newPacmanX = Math.max(0, this.pacmanX - speed);
+                        rotation = 'rotate(180deg)';
+                        break;
+                    case 'ArrowRight':
+                        newPacmanX = Math.min(width - pacmanSize, this.pacmanX + speed);
+                        rotation = 'rotate(0deg)';
+                        break;
+                }
+
+                this.pacmanX = newPacmanX;
+                this.pacmanY = newPacmanY;
+                pacman.style.left = `${this.pacmanX}px`;
+                pacman.style.top = `${this.pacmanY}px`;
+                pacman.style.transform = rotation;
+                this.checkCollision();
+            }
+
+            updatePacmanPosition(timestamp) {
+                if (!this.gameActive) {
+                    // console.log('Pacman animation stopped: Game not active.');
+                    this.pacmanAnimationFrameId = null;
+                    return;
+                }
+
+                const { width, height } = this.getContainerDimensions();
+                const pacmanSize = pacman.offsetWidth;
+                const speed = gameConfig.pacmanSpeed;
+
+                let moved = false;
+                let rotation = pacman.style.transform;
+
+                if (this.touchDeltaX !== 0 || this.touchDeltaY !== 0) {
+                    moved = true;
+                    if (Math.abs(this.touchDeltaX) > Math.abs(this.touchDeltaY)) {
+                        if (this.touchDeltaX > 0 && this.pacmanX < width - pacmanSize) {
+                            this.pacmanX += speed;
+                            rotation = 'rotate(0deg)';
+                        } else if (this.touchDeltaX < 0 && this.pacmanX > 0) {
+                            this.pacmanX -= speed;
+                            rotation = 'rotate(180deg)';
+                        }
+                    } else {
+                        if (this.touchDeltaY > 0 && this.pacmanY < height - pacmanSize) {
+                            this.pacmanY += speed;
+                            rotation = 'rotate(90deg)';
+                        } else if (this.touchDeltaY < 0 && this.pacmanY > 0) {
+                            this.pacmanY -= speed;
+                            rotation = 'rotate(-90deg)';
+                        }
+                    }
+                }
+
+                if (this.joystickActive) {
+                    const magnitude = Math.sqrt(this.joystickDeltaX * this.joystickDeltaX + this.joystickDeltaY * this.joystickDeltaY);
+                    if (magnitude > 5) { // Threshold for joystick movement
+                        moved = true;
+                        if (Math.abs(this.joystickDeltaX) > Math.abs(this.joystickDeltaY)) {
+                            if (this.joystickDeltaX > 0 && this.pacmanX < width - pacmanSize) {
+                                this.pacmanX += speed;
+                                rotation = 'rotate(0deg)';
+                            } else if (this.joystickDeltaX < 0 && this.pacmanX > 0) {
+                                this.pacmanX -= speed;
+                                rotation = 'rotate(180deg)';
+                            }
+                        } else {
+                            if (this.joystickDeltaY > 0 && this.pacmanY < height - pacmanSize) {
+                                this.pacmanY += speed;
+                                rotation = 'rotate(90deg)';
+                            } else if (this.joystickDeltaY < 0 && this.pacmanY > 0) {
+                                this.pacmanY -= speed;
+                                rotation = 'rotate(-90deg)';
+                            }
+                        }
+                    }
+                }
+
+                if (this.mouseDown) {
+                    moved = true;
+                    const dx = this.mouseTargetX - this.pacmanX;
+                    const dy = this.mouseTargetY - this.pacmanY;
+
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        if (dx > 0 && this.pacmanX < width - pacmanSize) {
+                            this.pacmanX += speed;
+                            rotation = 'rotate(0deg)';
+                        } else if (dx < 0 && this.pacmanX > 0) {
+                            this.pacmanX -= speed;
+                            rotation = 'rotate(180deg)';
+                        }
+                    } else {
+                        if (dy > 0 && this.pacmanY < height - pacmanSize) {
+                            this.pacmanY += speed;
+                            rotation = 'rotate(90deg)';
+                        } else if (dy < 0 && this.pacmanY > 0) {
+                            this.pacmanY -= speed;
+                            rotation = 'rotate(-90deg)';
+                        }
+                    }
+                }
+                
+                if (moved) { // Only update if pacman actually moved
+                    this.pacmanX = Math.max(0, Math.min(width - pacmanSize, this.pacmanX));
+                    this.pacmanY = Math.max(0, Math.min(height - pacmanSize, this.pacmanY));
+                    pacman.style.left = `${this.pacmanX}px`;
+                    pacman.style.top = `${this.pacmanY}px`;
+                    pacman.style.transform = rotation;
+                    this.checkCollision();
+                }
+
+                this.pacmanAnimationFrameId = requestAnimationFrame((ts) => this.updatePacmanPosition(ts));
+            }
+
+            startGhosts() {
+                console.log(`Starting animation for ${this.ghosts.length} ghosts.`);
+                this.ghosts.forEach((ghost, index) => {
+                    ghost.direction = Math.floor(Math.random() * 4);
+                    ghost.directionCooldown = 30;
+                    this.ghostAnimationFrameIds[index] = requestAnimationFrame(() => this.moveGhost(index));
+                    console.log(`Ghost ${index} animation frame requested for the first time.`);
+                });
+            }
+
+            moveGhost(index) {
+                if (!this.gameActive) {
+                    console.log(`Ghost ${index} stopping movement (game not active).`);
+                    this.ghostAnimationFrameIds[index] = null; // Clear the animation ID
+                    return;
+                }
+                // console.log(`Ghost ${index} moving. Current pos: (${this.ghostStates[index].x.toFixed(0)}, ${this.ghostStates[index].y.toFixed(0)})`);
+
+                const ghost = this.ghosts[index];
+                const ghostState = this.ghostStates[index];
+                const ghostSpeed = gameConfig.ghostBaseSpeed + this.level * 0.5;
+                const { width, height } = this.getContainerDimensions();
+                const ghostSize = ghost.offsetWidth;
+
+                if (!ghost.directionCooldown || ghost.directionCooldown <= 0) {
+                    ghost.direction = Math.floor(Math.random() * 4);
+                    ghost.directionCooldown = 30; // Randomize direction every N frames
+                    // console.log(`Ghost ${index} new direction: ${ghost.direction}`);
+                } else {
+                    ghost.directionCooldown--;
+                }
+                
+                let newGhostX = ghostState.x;
+                let newGhostY = ghostState.y;
+
+                switch (ghost.direction) {
+                    case 0: // Up
+                        newGhostY = ghostState.y - ghostSpeed;
+                        break;
+                    case 1: // Down
+                        newGhostY = ghostState.y + ghostSpeed;
+                        break;
+                    case 2: // Left
+                        newGhostX = ghostState.x - ghostSpeed;
+                        break;
+                    case 3: // Right
+                        newGhostX = ghostState.x + ghostSpeed;
+                        break;
+                }
+
+                // Boundary check and reverse direction if needed
+                if (newGhostY < 0) { newGhostY = 0; ghost.direction = 1; console.log(`Ghost ${index} hit top boundary.`); }
+                if (newGhostY > height - ghostSize) { newGhostY = height - ghostSize; ghost.direction = 0; console.log(`Ghost ${index} hit bottom boundary.`); }
+                if (newGhostX < 0) { newGhostX = 0; ghost.direction = 3; console.log(`Ghost ${index} hit left boundary.`); }
+                if (newGhostX > width - ghostSize) { newGhostX = width - ghostSize; ghost.direction = 2; console.log(`Ghost ${index} hit right boundary.`); }
+
+                ghostState.x = newGhostX;
+                ghostState.y = newGhostY;
+
+                ghost.style.left = `${ghostState.x}px`;
+                ghost.style.top = `${ghostState.y}px`;
+                this.checkCollision();
+                this.ghostAnimationFrameIds[index] = requestAnimationFrame(() => this.moveGhost(index));
+            }
+
+            startTimer() {
+                console.log('Starting game timer...');
+                if (this.timerIntervalId) clearInterval(this.timerIntervalId);
+                this.timerIntervalId = setInterval(() => {
+                    if (!this.gameActive) {
+                        clearInterval(this.timerIntervalId);
+                        this.timerIntervalId = null;
+                        return;
+                    }
+                    this.timeLeft--;
+                    timerDisplay.textContent = `⏱️ 剩餘時間: ${this.timeLeft}秒`;
+                    if (this.timeLeft <= 0) {
+                        clearInterval(this.timerIntervalId);
+                        this.timerIntervalId = null;
+                        console.log('Time ran out! Game Over.');
+                        this.end(false);
+                    }
+                }, 1000);
+            }
+
+            end(isWin) {
+                console.log(`Game ended. Win: ${isWin}. Level: ${this.level}. Score: ${this.score}.`);
+                this.gameActive = false;
+                joystickContainer.style.display = 'none';
+                gameMessage.style.display = 'block';
+                startBtn.style.display = 'none'; // Ensure start button is off
+
+                if (this.timerIntervalId) {
+                    clearInterval(this.timerIntervalId);
+                    this.timerIntervalId = null;
+                }
+                if (this.pacmanAnimationFrameId) {
+                    cancelAnimationFrame(this.pacmanAnimationFrameId);
+                    this.pacmanAnimationFrameId = null;
+                }
+                this.ghostAnimationFrameIds.forEach(id => {
+                    if (id) cancelAnimationFrame(id);
+                });
+                this.ghostAnimationFrameIds = [];
+
+                if (isWin) {
+                    if (this.level === gameConfig.maxLevel) {
+                        gameMessage.innerHTML = `<div>You R</div><div>神爆小精靈</div>`;
+                        gameMessage.style.textAlign = 'center';
+                        gameMessage.classList.remove('failure');
+                        restartBtn.style.display = 'block';
+                        nextLevelBtn.style.display = 'none';
+                    } else {
+                        gameMessage.innerHTML = `恭喜通過<br>第${this.level}關`;
+                        gameMessage.classList.remove('failure');
+                        nextLevelBtn.style.display = 'block';
+                        restartBtn.style.display = 'none';
+                    }
+                } else {
+                    gameMessage.textContent = '再試一次';
+                    gameMessage.classList.add('failure');
+                    restartBtn.style.display = 'block';
+                    nextLevelBtn.style.display = 'none';
+                }
+            }
+
+            initGameWithConfig() {
+                console.log('Initializing game with current config...');
+                this.resetGameArea();
+                this.score = 0;
+                this.level = gameConfig.initialLevel; // Reset to initial level on full game re-init
+                this.timeLeft = gameConfig.baseTimeLimit - (this.level - 1);
+                this.dotsToWin = gameConfig.dotsToWinBase + (this.level - 1);
+                this.gameActive = true;
+
+                // Update display elements based on current config
+                document.title = gameConfig.title; // Update browser tab title
+                gameTitleDisplay.textContent = gameConfig.title;
+                gameFooterDisplay.textContent = gameConfig.footerText;
+                scoreDisplay.textContent = `🌟 累積分數：${this.score}`;
+                levelDisplay.textContent = `⚔️ 目前關卡：${this.level}`;
+                timerDisplay.textContent = `⏱️ 剩餘時間：${this.timeLeft}秒`;
+                this.updateInstructions();
+
+                gameMessage.style.display = 'none';
+                startBtn.style.display = 'none';
+                restartBtn.style.display = 'none';
+                nextLevelBtn.style.display = 'none';
+                joystickContainer.style.display = 'block';
+
+                this.setInitialPositions();
+                this.createDots();
+                this.startTimer();
+                this.startGhosts();
+                this.pacmanAnimationFrameId = requestAnimationFrame((ts) => this.updatePacmanPosition(ts));
+                console.log('Game initialized and animations started.');
+            }
+
+            nextLevel() {
+                console.log(`Entering next level (Level ${this.level + 1})...`);
+                if (this.level >= gameConfig.maxLevel) {
+                    this.end(true); // Treat as win if max level reached
+                    return;
+                }
+
+                this.resetGameArea();
+                this.level++;
+                this.score = 0; // Score resets for each level
+                this.timeLeft = gameConfig.baseTimeLimit - (this.level - 1);
+                this.dotsToWin = gameConfig.dotsToWinBase + (this.level - 1);
+
+                scoreDisplay.textContent = `🌟 累積分數：${this.score}`;
+                levelDisplay.textContent = `⚔️ 目前關卡：${this.level}`; // Update level display
+                timerDisplay.textContent = `⏱️ 剩餘時間：${this.timeLeft}秒`;
+                this.updateInstructions();
+                
+                gameMessage.style.display = 'none';
+                nextLevelBtn.style.display = 'none';
+                this.gameActive = true;
+                this.setInitialPositions();
+                this.createDots();
+                this.startTimer();
+                this.startGhosts();
+                joystickContainer.style.display = 'block';
+                this.pacmanAnimationFrameId = requestAnimationFrame((ts) => this.updatePacmanPosition(ts));
+                console.log(`Level ${this.level} started.`);
+            }
+
+            restart() {
+                console.log(`Restarting game at Level ${this.level}...`);
+                // If restarting from a failed level, keep the same level number
+                // If restarting after winning max level, reset to initial level
+                if (gameMessage.textContent.includes('You R 神爆小精靈')) { // Check if it was a max-level win message
+                    this.level = gameConfig.initialLevel;
+                    console.log(`Restarting after max level win, resetting to initial level ${this.level}.`);
+                }
+                
+                this.resetGameArea();
+                this.score = 0;
+                this.timeLeft = gameConfig.baseTimeLimit - (this.level - 1);
+                this.dotsToWin = gameConfig.dotsToWinBase + (this.level - 1); // Recalculate dotsToWin for current level
+                
+                scoreDisplay.textContent = `🌟 累積分數：${this.score}`;
+                levelDisplay.textContent = `⚔️ 目前關卡：${this.level}`; // Ensure level display is correct
+                timerDisplay.textContent = `⏱️ 剩餘時間：${this.timeLeft}秒`;
+                this.updateInstructions();
+
+                gameMessage.style.display = 'none';
+                restartBtn.style.display = 'none';
+                this.gameActive = true;
+                this.setInitialPositions();
+                this.createDots();
+                this.startTimer();
+                this.startGhosts();
+                joystickContainer.style.display = 'block';
+                this.pacmanAnimationFrameId = requestAnimationFrame((ts) => this.updatePacmanPosition(ts));
+                console.log(`Game restarted at Level ${this.level}.`);
+            }
+
+            startGame() {
+                // This is called by the initial "Start Game" button only
+                console.log('Initial Start Game button clicked.');
+                this.initGameWithConfig();
+            }
+        }
+
+        let game; // Declare game globally so event listeners in generator can see it
+
+        // START_REMOVE_GENERATOR_FUNCTION:setupGameEventListeners
+        // Helper function to set up all game event listeners
+        function setupGameEventListeners(gameInstance) { // Accepts game as argument
+            console.log('Setting up game event listeners...');
+            document.addEventListener('keydown', e => {
+                if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    gameInstance.movePacmanByKey(e.key);
+                }
+            });
+
+            let touchStartX = 0, touchStartY = 0;
+            gameContainer.addEventListener('touchstart', e => {
+                if (!gameInstance.gameActive) return;
+                e.preventDefault();
+                const touch = e.touches[0];
+                touchStartX = touch.clientX;
+                touchStartY = touch.clientY;
+                gameInstance.touchDeltaX = 0; // Reset
+                gameInstance.touchDeltaY = 0; // Reset
+            }, { passive: false });
+
+            gameContainer.addEventListener('touchmove', e => {
+                if (!gameInstance.gameActive) return;
+                e.preventDefault();
+                const touch = e.touches[0];
+                const deltaX = touch.clientX - touchStartX;
+                const deltaY = touch.clientY - touchStartY;
+
+                // Only update delta if there's significant movement to prevent jitter
+                if (Math.abs(deltaX) > 5 || Math.abs(deltaY) > 5) {
+                    gameInstance.touchDeltaX = deltaX;
+                    gameInstance.touchDeltaY = deltaY;
+                } else {
+                    gameInstance.touchDeltaX = 0;
+                    gameInstance.touchDeltaY = 0;
+                }
+
+                touchStartX = touch.clientX;
+                touchStartY = touch.clientY;
+            }, { passive: false });
+
+            gameContainer.addEventListener('touchend', () => {
+                gameInstance.touchDeltaX = 0;
+                gameInstance.touchDeltaY = 0;
+            });
+
+            gameContainer.addEventListener('mousedown', e => {
+                if (!gameInstance.gameActive) return;
+                // Prevent multiple clicks if already active
+                if (gameInstance.mouseDown) return; 
+                const rect = gameContainer.getBoundingClientRect();
+                gameInstance.mouseTargetX = e.clientX - rect.left - pacman.offsetWidth / 2;
+                gameInstance.mouseTargetY = e.clientY - rect.top - pacman.offsetHeight / 2;
+                gameInstance.mouseDown = true;
+            });
+
+            document.addEventListener('mouseup', () => {
+                gameInstance.mouseDown = false;
+            });
+
+            gameContainer.addEventListener('mousemove', e => {
+                if (!gameInstance.gameActive || !gameInstance.mouseDown) return;
+                const rect = gameContainer.getBoundingClientRect();
+                gameInstance.mouseTargetX = e.clientX - rect.left - pacman.offsetWidth / 2;
+                gameInstance.mouseTargetY = e.clientY - rect.top - pacman.offsetHeight / 2;
+            });
+
+            let joystickStartX = 0, joystickStartY = 0;
+            const joystickActiveRadius = window.innerWidth <= 600 ? 50 : JOYSTICK_RADIUS;
+
+            joystick.addEventListener('touchstart', e => {
+                if (!gameInstance.gameActive) return;
+                e.preventDefault();
+                const touch = e.touches[0];
+                joystickStartX = touch.clientX;
+                joystickStartY = touch.clientY;
+                gameInstance.joystickActive = true;
+            }, { passive: false });
+
+            joystick.addEventListener('touchmove', e => {
+                if (!gameInstance.gameActive || !gameInstance.joystickActive) return;
+                e.preventDefault();
+                const touch = e.touches[0];
+                let deltaX = touch.clientX - joystickStartX;
+                let deltaY = touch.clientY - joystickStartY;
+
+                const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+                if (distance > joystickActiveRadius) {
+                    const angle = Math.atan2(deltaY, deltaX);
+                    deltaX = joystickActiveRadius * Math.cos(angle);
+                    deltaY = joystickActiveRadius * Math.sin(angle);
+                }
+
+                joystick.style.left = `calc(50% + ${deltaX}px)`;
+                joystick.style.top = `calc(50% + ${deltaY}px)`;
+
+                gameInstance.joystickDeltaX = deltaX;
+                gameInstance.joystickDeltaY = deltaY;
+            }, { passive: false });
+
+            joystick.addEventListener('touchend', () => {
+                gameInstance.joystickActive = false;
+                gameInstance.joystickDeltaX = 0;
+                gameInstance.joystickDeltaY = 0;
+                joystick.style.left = '50%';
+                joystick.style.top = '50%';
+            });
+
+            startBtn.addEventListener('click', () => gameInstance.startGame());
+            restartBtn.addEventListener('click', () => gameInstance.restart());
+            nextLevelBtn.addEventListener('click', () => gameInstance.nextLevel());
+
+            window.addEventListener('resize', () => {
+                console.log('Window resized. Adjusting game elements...');
+                // Adjust game container height on resize to maintain aspect ratio
+                if (gameContainer) {
+                    const containerWidth = gameContainer.offsetWidth;
+                    gameContainer.style.height = `${containerWidth * (3/4)}px`;
+                }
+
+                if (gameInstance.gameActive) {
+                    const { width, height } = gameInstance.getContainerDimensions();
+                    // Re-position Pac-Man and ghosts to stay within new bounds
+                    gameInstance.pacmanX = Math.min(gameInstance.pacmanX, width - pacman.offsetWidth);
+                    gameInstance.pacmanY = Math.min(gameInstance.pacmanY, height - pacman.offsetHeight);
+                    pacman.style.left = `${gameInstance.pacmanX}px`;
+                    pacman.style.top = `${gameInstance.pacmanY}px`;
+                    gameInstance.ghostStates.forEach((state, index) => {
+                        if (gameInstance.ghosts[index]) {
+                            state.x = Math.min(state.x, width - gameInstance.ghosts[index].offsetWidth);
+                            state.y = Math.min(state.y, height - gameInstance.ghosts[index].offsetHeight);
+                            gameInstance.ghosts[index].style.left = `${state.x}px`;
+                            gameInstance.ghosts[index].style.top = `${state.y}px`;
+                        }
+                    });
+                }
+            });
+        }
+        // END_REMOVE_GENERATOR_FUNCTION:setupGameEventListeners
+
+        // --- THEMES ---
+        const THEMES = {
+            dark_retro: {
+                'label': '深色復古 (預設)',
+                '--body-background': 'linear-gradient(135deg, #1a1a1a, #2d2d2d)',
+                '--game-border': '#ffd700',
+                '--game-shadow': 'rgba(255, 215, 0, 0.3)',
+                '--dot-gradient': 'radial-gradient(circle, #fff700, #ffaa00)',
+                '--eat-effect': 'radial-gradient(circle, rgba(255, 215, 0, 0.8), transparent)',
+                '--message-bg': 'rgba(0, 0, 0, 0.8)',
+                '--message-text-gradient': 'linear-gradient(to right, #ff0000, #ff9900, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff)',
+                '--message-text-shadow': '3px 3px 6px rgba(0, 0, 0, 0.8)',
+                '--button-start': '#00ffff',
+                '--button-start-hover': '#00cccc',
+                '--button-restart': '#ffd700',
+                '--button-restart-hover': '#ffaa00',
+                '--button-next': '#00ff00',
+                '--button-next-hover': '#00cc00',
+                '--header-title-color': '#ffd700',
+                '--header-title-shadow': '2px 2px 4px rgba(0, 0, 0, 0.5)',
+                '--stat-score-color': '#ffd700',
+                '--stat-level-color': '#00ff00',
+                '--stat-timer-color': '#ff4444',
+                '--instructions-bg': 'rgba(255, 255, 255, 0.2)',
+                '--instructions-color': '#ffffff',
+                '--footer-color': '#ffd700',
+                '--joystick-base': 'rgba(255, 215, 0, 0.3)',
+                '--joystick-base-border': '#ffd700',
+                '--joystick-knob': '#ffd700',
+                '--failure-message-color': '#ff4444',
+                '--ghost-count-color': '#ff77ff',
+                '--ghost-speed-color': '#ff9999',
+                '--time-limit-color': '#99ccff',
+                '--dot-goal-color': '#ff99cc',
+                'buttonTextColor': '#000',
+                'buttonBorderColor': '#ffd700',
+            },
+            blue_glow: {
+                'label': '藍色幽光',
+                '--body-background': 'linear-gradient(135deg, #0f0f2a, #1a1a3a)',
+                '--game-border': '#00bfff',
+                '--game-shadow': 'rgba(0, 191, 255, 0.3)',
+                '--dot-gradient': 'radial-gradient(circle, #00ffff, #00aaff)',
+                '--eat-effect': 'radial-gradient(circle, rgba(0, 191, 255, 0.8), transparent)',
+                '--message-bg': 'rgba(0, 0, 0, 0.8)',
+                '--message-text-gradient': 'linear-gradient(to right, #00ffff, #00ffaa, #00ff00, #ff00ff, #aa00ff, #0000ff)',
+                '--message-text-shadow': '3px 3px 6px rgba(0, 0, 0, 0.8)',
+                '--button-start': '#ff6347',
+                '--button-start-hover': '#e05030',
+                '--button-restart': '#00bfff',
+                '--button-restart-hover': '#009acd',
+                '--button-next': '#7cfc00',
+                '--button-next-hover': '#69e000',
+                '--header-title-color': '#00bfff',
+                '--header-title-shadow': '2px 2px 4px rgba(0, 0, 0, 0.5)',
+                '--stat-score-color': '#00bfff',
+                '--stat-level-color': '#7cfc00',
+                '--stat-timer-color': '#ff6347',
+                '--instructions-bg': 'rgba(0, 191, 255, 0.2)',
+                '--instructions-color': '#ffffff',
+                '--footer-color': '#00bfff',
+                '--joystick-base': 'rgba(0, 191, 255, 0.3)',
+                '--joystick-base-border': '#00bfff',
+                '--joystick-knob': '#00bfff',
+                '--failure-message-color': '#ff4444',
+                '--ghost-count-color': '#ff00ff',
+                '--ghost-speed-color': '#ff8c00',
+                '--time-limit-color': '#66ccff',
+                '--dot-goal-color': '#ffb6c1',
+                'buttonTextColor': '#000',
+                'buttonBorderColor': '#00bfff',
+            },
+            green_cyber: {
+                'label': '綠色賽博',
+                '--body-background': 'linear-gradient(135deg, #0a1a1a, #0a2a2a)',
+                '--game-border': '#00ff7f',
+                '--game-shadow': 'rgba(0, 255, 127, 0.3)',
+                '--dot-gradient': 'radial-gradient(circle, #00ff00, #00cc00)',
+                '--eat-effect': 'radial-gradient(circle, rgba(0, 255, 127, 0.8), transparent)',
+                '--message-bg': 'rgba(0, 0, 0, 0.8)',
+                '--message-text-gradient': 'linear-gradient(to right, #00ff7f, #00ffff, #00aaff, #ff00ff, #ffa500, #ff4500)',
+                '--message-text-shadow': '3px 3px 6px rgba(0, 0, 0, 0.8)',
+                '--button-start': '#ff1493',
+                '--button-start-hover': '#cd1076',
+                '--button-restart': '#00ff7f',
+                '--button-restart-hover': '#00cc66',
+                '--button-next': '#ffff00',
+                '--button-next-hover': '#cccc00',
+                '--header-title-color': '#00ff7f',
+                '--header-title-shadow': '2px 2px 4px rgba(0, 0, 0, 0.5)',
+                '--stat-score-color': '#00ff7f',
+                '--stat-level-color': '#ffff00',
+                '--stat-timer-color': '#ff1493',
+                '--instructions-bg': 'rgba(0, 255, 127, 0.2)',
+                '--instructions-color': '#ffffff',
+                '--footer-color': '#00ff7f',
+                '--joystick-base': 'rgba(0, 255, 127, 0.3)',
+                '--joystick-base-border': '#00ff7f',
+                '--joystick-knob': '#00ff7f',
+                '--failure-message-color': '#ff4444',
+                '--ghost-count-color': '#ff00ff',
+                '--ghost-speed-color': '#ffb833',
+                '--time-limit-color': '#00bfff',
+                '--dot-goal-color': '#ffd700',
+                'buttonTextColor': '#000',
+                'buttonBorderColor': '#00ff7f',
+            },
+             warm_orange: {
+                'label': '暖陽橘黃',
+                '--body-background': 'linear-gradient(135deg, #3a2a1a, #4a3a2a)',
+                '--game-border': '#ffa500',
+                '--game-shadow': 'rgba(255, 165, 0, 0.3)',
+                '--dot-gradient': 'radial-gradient(circle, #ffcc00, #ff8c00)',
+                '--eat-effect': 'radial-gradient(circle, rgba(255, 165, 0, 0.8), transparent)',
+                '--message-bg': 'rgba(0, 0, 0, 0.8)',
+                '--message-text-gradient': 'linear-gradient(to right, #ff8c00, #ff4500, #ff0000, #ffff00, #ffd700, #ffa500)',
+                '--message-text-shadow': '3px 3px 6px rgba(0, 0, 0, 0.8)',
+                '--button-start': '#87ceeb',
+                '--button-start-hover': '#6495ed',
+                '--button-restart': '#ffa500',
+                '--button-restart-hover': '#cc8400',
+                '--button-next': '#32cd32',
+                '--button-next-hover': '#228b22',
+                '--header-title-color': '#ffa500',
+                '--header-title-shadow': '2px 2px 4px rgba(0, 0, 0, 0.5)',
+                '--stat-score-color': '#ffa500',
+                '--stat-level-color': '#32cd32',
+                '--stat-timer-color': '#87ceeb',
+                '--instructions-bg': 'rgba(255, 165, 0, 0.2)',
+                '--instructions-color': '#ffffff',
+                '--footer-color': '#ffa500',
+                '--joystick-base': 'rgba(255, 165, 0, 0.3)',
+                '--joystick-base-border': '#ffa500',
+                '--joystick-knob': '#ffa500',
+                '--failure-message-color': '#ff4444',
+                '--ghost-count-color': '#ff00ff',
+                '--ghost-speed-color': '#ff6347',
+                '--time-limit-color': '#00bfff',
+                '--dot-goal-color': '#ffff00',
+                'buttonTextColor': '#000',
+                'buttonBorderColor': '#ffa500',
+            }
+        };
+
+        function applyTheme(themeName) {
+            const theme = THEMES[themeName];
+            if (!theme) {
+                console.warn(`Theme "${themeName}" not found.`);
+                return;
+            }
+            const root = document.documentElement;
+            for (const [key, value] of Object.entries(theme)) {
+                if (key.startsWith('--')) {
+                    root.style.setProperty(key, value);
+                }
+            }
+            // Ensure the dynamic-title is updated
+            const dynamicTitle = document.getElementById('dynamic-title');
+            if (dynamicTitle) {
+                dynamicTitle.textContent = gameConfig.title; // Keep browser tab title updated
+            }
+        }
+        
+        // --- SPRITE POOL MANAGEMENT (GENERATOR CORE) ---
+        function initializeSpritePoolCumulativeRates() {
+            if (SPRITE_POOL.length === 0) {
+                SPRITE_CUMULATIVE_RATES = [];
+                return;
+            }
+            const totalRate = SPRITE_POOL.reduce((sum, sprite) => sum + sprite.rate, 0);
+            if (totalRate <= 0) { // Avoid division by zero
+                SPRITE_CUMULATIVE_RATES = [];
+                console.warn('Total sprite rate is zero or negative, cannot calculate cumulative rates.');
+                return;
+            }
+            let currentCumulativeRate = 0;
+            SPRITE_CUMULATIVE_RATES = SPRITE_POOL.map(sprite => {
+                currentCumulativeRate += sprite.rate / totalRate;
+                return currentCumulativeRate;
+            });
+            console.log('Sprite Pool initialized. Cumulative Rates:', SPRITE_CUMULATIVE_RATES);
+        }
+
+        // START_REMOVE_GENERATOR_FUNCTION:loadSettingsFromUI
+        function loadSettingsFromUI() {
+            gameConfig.title = document.getElementById('game-title-input').value.trim() || "神奇小精靈冒險遊戲系統";
+            gameConfig.footerText = document.getElementById('footer-text-input').value.trim() || "Copyright © Liyuchiutiger Gongminshen";
+            gameConfig.initialLevel = parseInt(document.getElementById('initial-level-input').value) || 1;
+            gameConfig.pacmanSpeed = parseInt(document.getElementById('pacman-speed-input').value) || 5;
+            gameConfig.baseTimeLimit = parseInt(document.getElementById('base-time-limit-input').value) || 20;
+            gameConfig.totalDots = parseInt(document.getElementById('total-dots-input').value) || 30;
+            gameConfig.dotsToWinBase = parseInt(document.getElementById('dots-to-win-base-input').value) || 10;
+            gameConfig.ghostBaseSpeed = parseFloat(document.getElementById('ghost-base-speed-input').value) || 3.5;
+            gameConfig.maxLevel = parseInt(document.getElementById('max-level-input').value) || 15;
+
+            // Validate and load Pac-Man Asset
+            const pacmanAssetText = document.getElementById('pacman-asset-text');
+            const pacmanAssetValue = pacmanAssetText.value.trim();
+            if (pacmanAssetValue === '') {
+                gameConfig.pacmanAsset = 'image/pacman.svg'; // Default if empty
+            } else if (isBase64Image(pacmanAssetValue) || isEmoji(pacmanAssetValue) || isDefaultImagePath(pacmanAssetValue)) {
+                gameConfig.pacmanAsset = pacmanAssetValue;
+            } else {
+                throw new Error(`小精靈外觀格式無效。請輸入 Base64 圖片數據、表情符號，或使用預設路徑 'image/pacman.svg'。`);
+            }
+
+            // Load Ghost Assets from dynamic UI
+            const ghostAssetsContainer = document.getElementById('ghost-assets-container');
+            const newGhostAssets = [];
+            let ghostAssetCounter = 0;
+            for(const item of ghostAssetsContainer.children) {
+                const assetTextarea = item.querySelector('.asset-text-input');
+                if (assetTextarea) {
+                    const assetValue = assetTextarea.value.trim();
+                    if (assetValue === '') {
+                        newGhostAssets.push('image/ghost.svg'); // Default if empty
+                    } else if (isBase64Image(assetValue) || isEmoji(assetValue) || isDefaultImagePath(assetValue)) {
+                        newGhostAssets.push(assetValue);
+                    } else {
+                        throw new Error(`第 ${ghostAssetCounter + 1} 個惡魔外觀格式無效。請輸入 Base64 圖片數據、表情符號，或使用預設路徑 'image/ghost.svg'。`);
+                    }
+                    ghostAssetCounter++;
+                }
+            }
+            if (newGhostAssets.length === 0) {
+                newGhostAssets.push('image/ghost.svg'); // Ensure at least one default ghost
+            }
+            gameConfig.ghostAssets = newGhostAssets;
+
+
+            // Load Sprite Pool from dynamic UI
+            const spriteEntriesContainer = document.getElementById('sprite-entries-container');
+            const newSpritePool = [];
+            let spriteCounter = 0; 
+            for (const item of spriteEntriesContainer.children) {
+                const nameInput = item.querySelector('input[name="sprite-name"]');
+                const rateInput = item.querySelector('input[name="sprite-rate"]');
+                const scoreInput = item.querySelector('input[name="sprite-score"]');
+                const assetTextarea = item.querySelector('.asset-text-input');
+
+                if (nameInput && rateInput && scoreInput && assetTextarea) {
+                    const name = nameInput.value.trim();
+                    const rate = parseFloat(rateInput.value);
+                    if (isNaN(rate) || rate <= 0 || rate > 1) throw new Error(`第 ${spriteCounter + 1} 個食物精靈機率必須是 0 到 1 之間的小數。`);
+                    const score = parseInt(scoreInput.value);
+                    if (isNaN(score) || score < 0) throw new Error(`第 ${spriteCounter + 1} 個食物精靈分數必須是正整數或零。`);
+                    const asset = assetTextarea.value.trim();
+
+                    if (name === '') throw new Error(`第 ${spriteCounter + 1} 個食物精靈名稱不能為空。`);
+                    if (asset === '') throw new Error(`第 ${spriteCounter + 1} 個食物精靈外觀不能為空。`);
+                    if (!(isBase64Image(asset) || isEmoji(asset))) throw new Error(`第 ${spriteCounter + 1} 個食物精靈外觀格式無效。請輸入 Base64 圖片數據或表情符號。`);
+
+                    newSpritePool.push({ name, rate, asset, score });
+                    spriteCounter++;
+                }
+            }
+            if (newSpritePool.length === 0) {
+                 // Fallback to a default sprite if none are defined
+                 newSpritePool.push({ name: "通用點", rate: 1, asset: "●", score: 10 });
+            }
+            SPRITE_POOL = newSpritePool;
+            initializeSpritePoolCumulativeRates(); // Re-calculate cumulative rates for new pool
+        }
+        // END_REMOVE_GENERATOR_FUNCTION:loadSettingsFromUI
+
+        // START_REMOVE_GENERATOR_FUNCTION:applySettings
+        function applySettings() {
+            try {
+                loadSettingsFromUI(); // Load current UI values into gameConfig, ghostAssets, and SPRITE_POOL
+                applyTheme(gameConfig.theme); // Apply selected theme
+                game.initGameWithConfig(); // Restart the game preview with new settings
+                displayGeneratorMessage(`🎉 成功套用所有遊戲設定！遊戲已重置。`, 'success');
+            } catch (error) {
+                console.error('Generator Apply Settings Error:', error);
+                displayGeneratorMessage(`❌ 套用失敗: 錯誤訊息: ${error.message}`, 'error');
+            }
+        }
+        // END_REMOVE_GENERATOR_FUNCTION:applySettings
+        
+        // START_REMOVE_GENERATOR_FUNCTION:setupGenerator
+        function setupGenerator() {
+            const generatorToggle = document.getElementById('generator-toggle');
+            const generatorPanel = document.getElementById('generator-panel');
+            
+            // Pac-Man Asset UI elements
+            const pacmanImageUpload = document.getElementById('pacman-image-upload');
+            const pacmanClearFile = document.getElementById('pacman-clear-file');
+            const pacmanAssetText = document.getElementById('pacman-asset-text');
+            const pacmanAssetPreview = document.getElementById('pacman-asset-preview');
+
+            // Ghost Assets UI elements
+            const ghostAssetsContainer = document.getElementById('ghost-assets-container');
+            const addGhostAssetBtn = document.getElementById('add-ghost-asset');
+
+            // Sprite Entries UI elements
+            const spriteEntriesContainer = document.getElementById('sprite-entries-container');
+            const addSpriteEntryBtn = document.getElementById('add-sprite-entry');
+
+            // Base64 Converter UI elements
+            const base64ImageUpload = document.getElementById('base64-image-upload');
+            const base64Output = document.getElementById('base64-output');
+            const base64Preview = document.getElementById('base64-preview');
+
+            const applySettingsBtn = document.getElementById('apply-settings-btn');
+            
+            const mainGeneratorTitle = document.getElementById('main-generator-title');
+            mainGeneratorTitle.textContent = "神奇小精靈冒險遊戲生成系統";
+
+            const themeButtonsContainer = document.getElementById('theme-buttons');
+            const generatorCopyright = document.getElementById('generator-copyright');
+            const mascotElement = document.getElementById('liyuchill-mascot');
+
+            // Show generator-specific elements
+            if (generatorCopyright) generatorCopyright.style.display = 'block';
+            if (mascotElement) mascotElement.style.display = 'block';
+            
+            // START_REMOVE_GENERATOR_FUNCTION:createAssetInputGroup
+            // Helper for creating a reusable asset input group (file, text, preview, clear)
+            function createAssetInputGroup(initialAsset = '', labelText = '外觀資產') { 
+                const assetInputGroup = document.createElement('div');
+                assetInputGroup.className = 'asset-input-group'; // Add a class for styling
+
+                const fileInputId = `file-upload-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                const textareaId = `asset-text-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                const previewId = `asset-preview-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+                assetInputGroup.innerHTML = `
+                    <div class="input-row">
+                        <label for="${fileInputId}" class="block text-sm font-medium">${labelText}:</label>
+                        <input type="file" id="${fileInputId}" accept="image/*" class="flex-grow">
+                        <button type="button" class="clear-file-btn text-red-500 hover:text-red-700 font-bold">清空</button>
+                    </div>
+                    <label for="${textareaId}" class="block text-xs mt-1">或直接輸入 Base64 圖片數據 / 表情符號:</label>
+                    <textarea id="${textareaId}" class="w-full asset-text-input" rows="2" placeholder="例如: 🚀 或 data:image/png;base64,..."></textarea>
+                    <div class="mt-2 text-xs text-gray-600">預覽: <span id="${previewId}" class="inline-block w-8 h-8 align-middle bg-contain bg-center bg-no-repeat text-2xl text-center leading-8 border border-gray-400 rounded"></span></div>
+                `;
+
+                const fileInput = assetInputGroup.querySelector(`#${fileInputId}`);
+                const clearBtn = assetInputGroup.querySelector('.clear-file-btn');
+                const textarea = assetInputGroup.querySelector(`#${textareaId}`);
+                const previewSpan = assetInputGroup.querySelector(`#${previewId}`);
+
+                // Set initial asset if provided
+                textarea.value = initialAsset;
+                updateAssetPreview(previewSpan, initialAsset);
+
+                fileInput.addEventListener('change', (event) => {
+                    const file = event.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            textarea.value = e.target.result; // Update text area with Base64
+                            updateAssetPreview(previewSpan, e.target.result); // Update preview
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                });
+                clearBtn.addEventListener('click', () => {
+                    fileInput.value = '';
+                    textarea.value = '';
+                    updateAssetPreview(previewSpan, ''); // Clear preview
+                });
+                textarea.addEventListener('input', () => {
+                    updateAssetPreview(previewSpan, textarea.value); // Update preview on text input
+                });
+
+                return assetInputGroup;
+            }
+            // END_REMOVE_GENERATOR_FUNCTION:createAssetInputGroup
+
+            // START_REMOVE_GENERATOR_FUNCTION:addGhostInput
+            // --- Ghost Asset Management ---
+            function addGhostInput(initialAsset = 'image/ghost.svg') {
+                const itemContainer = document.createElement('div');
+                itemContainer.className = 'bg-white p-3 rounded-md shadow-sm border border-gray-200';
+                
+                const assetInputGroup = createAssetInputGroup(initialAsset, '惡魔外觀');
+                itemContainer.appendChild(assetInputGroup);
+
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'remove-button mt-2';
+                removeBtn.innerHTML = '<i class="fa-solid fa-trash mr-1"></i>移除此惡魔外觀';
+                removeBtn.addEventListener('click', () => {
+                    if (ghostAssetsContainer.children.length > 1) { // Ensure at least one ghost remains
+                        itemContainer.remove();
+                    } else {
+                        displayGeneratorMessage('至少需要一個惡魔外觀。', 'error');
+                    }
+                });
+                itemContainer.appendChild(removeBtn);
+
+                ghostAssetsContainer.appendChild(itemContainer);
+            }
+            // END_REMOVE_GENERATOR_FUNCTION:addGhostInput
+
+            // START_REMOVE_GENERATOR_FUNCTION:addSpriteInput
+            // --- Sprite Entry Management ---
+            function addSpriteInput(initialSprite = { name: '', rate: 0.1, asset: '⭐', score: 50 }) {
+                const itemContainer = document.createElement('div');
+                itemContainer.className = 'bg-white p-3 rounded-md shadow-sm border border-gray-200';
+
+                const assetInputGroup = createAssetInputGroup(initialSprite.asset, '精靈外觀'); 
+                itemContainer.appendChild(assetInputGroup);
+
+                const nameInputId = `sprite-name-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                const rateInputId = `sprite-rate-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                const scoreInputId = `sprite-score-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+                const otherInputsDiv = document.createElement('div');
+                otherInputsDiv.className = 'mt-3 grid grid-cols-1 md:grid-cols-3 gap-3';
+                otherInputsDiv.innerHTML = `
+                        <div>
+                            <label for="${nameInputId}" class="block text-sm font-medium">名稱:</label>
+                            <input type="text" id="${nameInputId}" name="sprite-name" value="${initialSprite.name}" class="w-full">
+                        </div>
+                        <div>
+                            <label for="${rateInputId}" class="block text-sm font-medium">機率 (0-1):</label>
+                            <input type="number" id="${rateInputId}" name="sprite-rate" min="0" max="1" step="0.01" value="${initialSprite.rate}" class="w-full">
+                        </div>
+                        <div>
+                            <label for="${scoreInputId}" class="block text-sm font-medium">分數:</label>
+                            <input type="number" id="${scoreInputId}" name="sprite-score" min="0" step="1" value="${initialSprite.score}" class="w-full">
+                        </div>
+                `;
+                itemContainer.appendChild(otherInputsDiv);
+                
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'remove-button mt-2';
+                removeBtn.innerHTML = '<i class="fa-solid fa-trash mr-1"></i>移除此食物精靈';
+                removeBtn.addEventListener('click', () => {
+                    if (spriteEntriesContainer.children.length > 1) { // Ensure at least one sprite remains
+                        itemContainer.remove();
+                    } else {
+                        displayGeneratorMessage('至少需要一個食物精靈。', 'error');
+                    }
+                });
+                itemContainer.appendChild(removeBtn);
+
+                spriteEntriesContainer.appendChild(itemContainer);
+            }
+            // END_REMOVE_GENERATOR_FUNCTION:addSpriteInput
+
+            // Initialize with default ghost assets
+            if (gameConfig.ghostAssets && gameConfig.ghostAssets.length > 0) {
+                gameConfig.ghostAssets.forEach(asset => addGhostInput(asset));
+            } else {
+                addGhostInput(); // Add one default if config is empty
+            }
+            addGhostAssetBtn.addEventListener('click', () => addGhostInput());
+
+            // Initialize with default sprite entries
+            if (SPRITE_POOL && SPRITE_POOL.length > 0) {
+                SPRITE_POOL.forEach(sprite => addSpriteInput(sprite));
+            } else {
+                addSpriteInput({ name: '通用點', rate: 1, asset: '●', score: 10 }); // Add one default if empty
+            }
+            addSpriteEntryBtn.addEventListener('click', () => addSpriteInput({ name: '新食物', rate: 0.1, asset: '⭐', score: 50 }));
+
+
+            // Set initial Pac-Man asset input/preview
+            pacmanAssetText.value = gameConfig.pacmanAsset;
+            updateAssetPreview(pacmanAssetPreview, pacmanAssetText.value); // Call with initial value
+
+            // Event listeners for Pac-Man asset input
+            pacmanImageUpload.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        pacmanAssetText.value = e.target.result;
+                        updateAssetPreview(pacmanAssetPreview, e.target.result);
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+            pacmanClearFile.addEventListener('click', () => {
+                pacmanImageUpload.value = '';
+                pacmanAssetText.value = ''; // Clear text area
+                updateAssetPreview(pacmanAssetPreview, ''); // Clear preview
+            });
+            pacmanAssetText.addEventListener('input', () => {
+                updateAssetPreview(pacmanAssetPreview, pacmanAssetText.value);
+            });
+
+
+            // Image to Base64 Helper
+            base64ImageUpload.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        base64Output.value = e.target.result;
+                        updateAssetPreview(base64Preview, e.target.result);
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+            base64Output.addEventListener('input', () => {
+                updateAssetPreview(base64Preview, base64Output.value);
+            });
+
+
+            if (themeButtonsContainer) {
+                themeButtonsContainer.innerHTML = ''; 
+                for (const themeKey in THEMES) {
+                    const theme = THEMES[themeKey];
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'theme-button p-2 rounded-md border-2 text-sm font-medium';
+                    button.textContent = theme.label;
+                    button.dataset.theme = themeKey;
+                    
+                    button.style.backgroundColor = theme['--button-start'];
+                    button.style.color = theme.buttonTextColor;
+                    button.style.borderColor = theme.buttonBorderColor;
+
+                    button.addEventListener('click', () => {
+                        gameConfig.theme = themeKey;
+                        document.querySelectorAll('.theme-button').forEach(btn => btn.classList.remove('selected-theme'));
+                        button.classList.add('selected-theme');
+                        applyTheme(themeKey);
+                    });
+                    themeButtonsContainer.appendChild(button);
+                }
+                // Set initial selected theme
+                document.querySelector(`.theme-button[data-theme="${gameConfig.theme}"]`)?.classList.add('selected-theme');
+            }
+
+            generatorToggle.addEventListener('click', () => {
+                generatorPanel.classList.toggle('is-open');
+                generatorToggle.innerHTML = generatorPanel.classList.contains('is-open')
+                    ? '<i class="fa-solid fa-gear"></i> 編輯介面 (點擊收起)'
+                    : '<i class="fa-solid fa-gear"></i> 編輯介面 (點擊展開)';
+            });
+
+            applySettingsBtn.addEventListener('click', applySettings);
+            
+            // downloadZipBtn.addEventListener('click', downloadGameZip); // This will be handled by the delayed ready event
+        }
+        // END_REMOVE_GENERATOR_FUNCTION:setupGenerator
+
+        // START_REMOVE_GENERATOR_FUNCTION:updateAssetPreview
+        // Helper for asset preview
+        function updateAssetPreview(previewElement, assetString) {
+            previewElement.style.backgroundImage = 'none';
+            previewElement.textContent = '';
+            previewElement.classList.remove('is-emoji', 'is-image');
+
+            if (isBase64Image(assetString) || isDefaultImagePath(assetString)) {
+                previewElement.classList.add('is-image');
+                previewElement.style.backgroundImage = `url('${assetString}')`;
+            } else if (isEmoji(assetString)) {
+                previewElement.classList.add('is-emoji');
+                previewElement.textContent = assetString;
+            } else {
+                previewElement.textContent = ''; // Clear if invalid or empty
+            }
+        }
+        // END_REMOVE_GENERATOR_FUNCTION:updateAssetPreview
+
+        // START_REMOVE_GENERATOR_FUNCTION:displayGeneratorMessage
+        function displayGeneratorMessage(message, type = 'info') {
+            const msgElement = document.getElementById('generator-message');
+            if (!msgElement) return; // Guard if element doesn't exist
+            msgElement.textContent = message;
+            msgElement.className = `generator-message ${type}`;
+            clearTimeout(msgElement.timer);
+            msgElement.timer = setTimeout(() => {
+                msgElement.textContent = '';
+                msgElement.className = 'generator-message';
+            }, 5000); // Message disappears after 5 seconds
+        }
+        // END_REMOVE_GENERATOR_FUNCTION:displayGeneratorMessage
+
+        // --- ZIP DOWNLOAD FUNCTIONALITY ---
+
+        async function downloadGameZip() {
+            if (!downloadZipBtn || downloadZipBtn.disabled) {
+                console.warn('Download button is not ready or is disabled.');
+                return;
+            }
+            displayGeneratorMessage('正在生成遊戲檔案，請稍候...', 'info');
+
+            // Create a temporary config and sprite pool based on current UI settings for download
+            const currentDownloadConfig = {};
+            let currentDownloadSpritePool = [];
+            let currentDownloadSpriteCumulativeRates = []; // Will be calculated here
+
+            try {
+                // Manually load values for download, with validation
+                currentDownloadConfig.title = document.getElementById('game-title-input').value.trim() || "神奇小精靈冒險遊戲系統";
+                currentDownloadConfig.footerText = document.getElementById('footer-text-input').value.trim() || "Copyright © Liyuchiutiger Gongminshen";
+                currentDownloadConfig.theme = gameConfig.theme; // Use the currently selected theme
+                
+                currentDownloadConfig.initialLevel = parseInt(document.getElementById('initial-level-input').value);
+                if (isNaN(currentDownloadConfig.initialLevel) || currentDownloadConfig.initialLevel < 1) throw new Error("初始關卡必須為大於或等於 1 的數字。");
+
+                currentDownloadConfig.pacmanSpeed = parseInt(document.getElementById('pacman-speed-input').value);
+                if (isNaN(currentDownloadConfig.pacmanSpeed) || currentDownloadConfig.pacmanSpeed < 1 || currentDownloadConfig.pacmanSpeed > 10) throw new Error("小精靈速度必須是 1 到 10 之間的數字。");
+
+                currentDownloadConfig.baseTimeLimit = parseInt(document.getElementById('base-time-limit-input').value);
+                if (isNaN(currentDownloadConfig.baseTimeLimit) || currentDownloadConfig.baseTimeLimit < 10) throw new Error("基礎時間限制必須大於或等於 10 秒。");
+
+                currentDownloadConfig.totalDots = parseInt(document.getElementById('total-dots-input').value);
+                if (isNaN(currentDownloadConfig.totalDots) || currentDownloadConfig.totalDots < 10) throw new Error("總食物點數必須大於或等於 10 個。");
+
+                currentDownloadConfig.dotsToWinBase = parseInt(document.getElementById('dots-to-win-base-input').value);
+                if (isNaN(currentDownloadConfig.dotsToWinBase) || currentDownloadConfig.dotsToWinBase < 5) throw new Error("過關點數目標 (基礎) 必須大於或等於 5 個。");
+
+                currentDownloadConfig.ghostBaseSpeed = parseFloat(document.getElementById('ghost-base-speed-input').value);
+                if (isNaN(currentDownloadConfig.ghostBaseSpeed) || currentDownloadConfig.ghostBaseSpeed < 1 || currentDownloadConfig.ghostBaseSpeed > 10) throw new Error("惡魔基礎速度必須是 1 到 10 之間的數字。");
+
+                currentDownloadConfig.maxLevel = parseInt(document.getElementById('max-level-input').value);
+                if (isNaN(currentDownloadConfig.maxLevel) || currentDownloadConfig.maxLevel < 5 || currentDownloadConfig.maxLevel > 30) throw new Error("最大關卡必須是 5 到 30 之間的數字。");
+
+
+                // Validate and load Pac-Man Asset for download
+                const pacmanAssetValue = document.getElementById('pacman-asset-text').value.trim();
+                if (pacmanAssetValue === '') {
+                    currentDownloadConfig.pacmanAsset = 'image/pacman.svg';
+                } else if (!(isBase64Image(pacmanAssetValue) || isEmoji(pacmanAssetValue) || isDefaultImagePath(pacmanAssetValue))) {
+                    throw new Error(`小精靈外觀格式無效。請輸入 Base64 圖片數據、表情符號，或使用預設路徑 'image/pacman.svg'。`);
+                } else {
+                    currentDownloadConfig.pacmanAsset = pacmanAssetValue;
+                }
+
+                // Parse and validate Ghost Assets for download
+                const ghostAssetsContainer = document.getElementById('ghost-assets-container');
+                const tempGhostAssets = [];
+                let ghostAssetCounter = 0;
+                for(const item of ghostAssetsContainer.children) {
+                    const assetTextarea = item.querySelector('.asset-text-input');
+                    if (assetTextarea) {
+                        const assetValue = assetTextarea.value.trim();
+                        if (assetValue === '') {
+                            tempGhostAssets.push('image/ghost.svg');
+                        } else if (isBase64Image(assetValue) || isEmoji(assetValue) || isDefaultImagePath(assetValue)) {
+                            tempGhostAssets.push(assetValue);
+                        } else {
+                            throw new Error(`第 ${ghostAssetCounter + 1} 個惡魔外觀格式無效。請輸入 Base64 圖片數據、表情符號，或使用預設路徑 'image/ghost.svg'。`);
+                        }
+                        ghostAssetCounter++;
+                    }
+                }
+                if (tempGhostAssets.length === 0) {
+                    tempGhostAssets.push('image/ghost.svg');
+                }
+                currentDownloadConfig.ghostAssets = tempGhostAssets;
+
+                // Parse and validate Sprite Pool for download
+                const spriteEntriesContainer = document.getElementById('sprite-entries-container');
+                let spriteCounter = 0; 
+                for (const item of spriteEntriesContainer.children) {
+                    const nameInput = item.querySelector('input[name="sprite-name"]');
+                    const rateInput = item.querySelector('input[name="sprite-rate"]');
+                    const scoreInput = item.querySelector('input[name="sprite-score"]');
+                    const assetTextarea = item.querySelector('.asset-text-input');
+
+                    if (nameInput && rateInput && scoreInput && assetTextarea) {
+                        const name = nameInput.value.trim();
+                        const rate = parseFloat(rateInput.value);
+                        if (isNaN(rate) || rate <= 0 || rate > 1) throw new Error(`第 ${spriteCounter + 1} 個食物精靈機率必須是 0 到 1 之間的小數。`);
+                        const score = parseInt(scoreInput.value);
+                        if (isNaN(score) || score < 0) throw new Error(`第 ${spriteCounter + 1} 個食物精靈分數必須是正整數或零。`);
+                        const asset = assetTextarea.value.trim();
+
+                        if (name === '') throw new Error(`第 ${spriteCounter + 1} 個食物精靈名稱不能為空。`);
+                        if (asset === '') throw new Error(`第 ${spriteCounter + 1} 個食物精靈外觀不能為空。`);
+                        if (!(isBase64Image(asset) || isEmoji(asset))) throw new Error(`第 ${spriteCounter + 1} 個食物精靈外觀格式無效。請輸入 Base64 圖片數據或表情符號。`);
+
+                        currentDownloadSpritePool.push({ name, rate, asset, score });
+                        spriteCounter++;
+                    }
+                }
+                if (currentDownloadSpritePool.length === 0) {
+                     currentDownloadSpritePool.push({ name: "通用點", rate: 1, asset: "●", score: 10 });
+                }
+                // Calculate cumulative rates for the downloaded game's SPRITE_POOL
+                const totalRate = currentDownloadSpritePool.reduce((sum, sprite) => sum + sprite.rate, 0);
+                if (totalRate <= 0) {
+                    throw new Error("所有食物精靈的機率總和必須大於 0。");
+                }
+                let currentCumulativeRate = 0;
+                currentDownloadSpriteCumulativeRates = currentDownloadSpritePool.map(sprite => {
+                    currentCumulativeRate += sprite.rate / totalRate;
+                    return currentCumulativeRate;
+                });
+
+            } catch (error) {
+                console.error("下載前數據驗證或收集失敗:", error);
+                displayGeneratorMessage(`❌ 下載失敗: 設定格式無效。錯誤訊息: ${error.message}`, 'error');
+                return;
+            }
+
+            // Start processing for ZIP file
+            const originalHtml = document.documentElement.outerHTML;
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(originalHtml, 'text/html');
+
+            // --- Remove generator specific elements from the HTML ---
+            doc.getElementById('main-generator-title')?.remove();
+            doc.getElementById('generator-toggle')?.remove();
+            doc.getElementById('generator-panel')?.remove();
+            doc.getElementById('generator-copyright')?.remove();
+            doc.getElementById('liyuchill-mascot')?.remove();
+
+            // --- Remove external scripts and links used only by the generator or for Tailwind ---
+            doc.querySelector('script[src*="jszip"]')?.remove();
+            doc.querySelector('script[src*="FileSaver"]')?.remove();
+            doc.querySelector('link[href*="font-awesome"]')?.remove();
+            doc.querySelector('script[src*="tailwindcss"]')?.remove();
+
+            // --- Update dynamic elements with final config values ---
+            const headTitle = doc.getElementById('dynamic-title');
+            if (headTitle) {
+                headTitle.textContent = currentDownloadConfig.title;
+                headTitle.removeAttribute('id'); // Remove dynamic ID for clean output
+            }
+
+            const gameTitleDisplayInDoc = doc.getElementById('game-title-display');
+            if(gameTitleDisplayInDoc) {
+                gameTitleDisplayInDoc.textContent = currentDownloadConfig.title;
+            }
+            const gameFooterDisplayInDoc = doc.getElementById('game-footer-display');
+            if(gameFooterDisplayInDoc) {
+                gameFooterDisplayInDoc.textContent = currentDownloadConfig.footerText;
+            }
+
+            // --- Modify the main script block ---
+            const mainScript = doc.querySelector('script:not([src])');
+            if (mainScript) {
+                let scriptContent = mainScript.textContent;
+
+                // Remove generator-specific functions using markers
+                const functionsToRemoveByMarker = [
+                    'loadSettingsFromUI',
+                    'applySettings',
+                    'setupGenerator',
+                    'createAssetInputGroup',
+                    'addGhostInput',
+                    'addSpriteInput',
+                    'updateAssetPreview',
+                    'displayGeneratorMessage',
+                    'initializePage' // The main initialization function for the generator
+                ];
+
+                for (const funcName of functionsToRemoveByMarker) {
+                    const regex = new RegExp(`^\\s*\\/\\/\\s*START_REMOVE_GENERATOR_FUNCTION:${funcName}[\\s\\S]*?\\/\\/\\s*END_REMOVE_GENERATOR_FUNCTION:${funcName}\\s*`, 'gm');
+                    scriptContent = scriptContent.replace(regex, '');
+                }
+
+                // Remove the global `let game;` declaration from the generator's context
+                scriptContent = scriptContent.replace(/^let game;\s*\/\/\s*Declare game globally so event listeners in generator can see it\s*$/m, '');
+
+                // Hardcode gameConfig, SPRITE_POOL, SPRITE_CUMULATIVE_RATES
+                scriptContent = scriptContent.replace(/let gameConfig = \{[\s\S]*?\};/, `let gameConfig = ${JSON.stringify(currentDownloadConfig, null, 4)};`);
+                scriptContent = scriptContent.replace(/let SPRITE_POOL = \[[\s\S]*?\];/, `let SPRITE_POOL = ${JSON.stringify(currentDownloadSpritePool, null, 4)};`);
+                scriptContent = scriptContent.replace(/let SPRITE_CUMULATIVE_RATES = \[\];/, `let SPRITE_CUMULATIVE_RATES = ${JSON.stringify(currentDownloadSpriteCumulativeRates, null, 4)};`);
+                
+                // Modify `window.onload` to correctly initialize game and setup event listeners for the downloaded file
+                scriptContent = scriptContent.replace(/window\.onload = initializePage;/g, 
+                    `window.onload = () => { 
+    const game = new Game(); // Initialize game instance
+    setupGameEventListeners(game); // Setup all event listeners with the defined 'game' instance
+    game.startGame(); // Start the game
+};`
+                );
+                
+                mainScript.textContent = scriptContent;
+            }
+
+            // --- Process the embedded CSS styles ---
+            const styleTag = doc.querySelector('style');
+            if (styleTag) {
+                let generatedCss = styleTag.textContent;
+                const selectedTheme = THEMES[currentDownloadConfig.theme];
+
+                if (selectedTheme) {
+                    // 1. Replace all CSS variables with their hardcoded values
+                    for (const [key, value] of Object.entries(selectedTheme)) {
+                        if (key.startsWith('--')) {
+                            // Replace all occurrences of var(--variable-name) with its value
+                            generatedCss = generatedCss.replace(new RegExp(`var\\(${key}\\)`, 'g'), `${value}`);
+                        }
+                    }
+
+                    // 2. Explicitly set body background, removing the var() reference
+                    // This is robust against multiple background declarations
+                    generatedCss = generatedCss.replace(/body\s*\{[^}]*?background\s*:\s*([^;]+?);/s, (match, p1) => {
+                        // Check if the original background was a var or matches default
+                        if (p1.includes('var(--body-background)')) { // Only replace if it's the variable version
+                            return match.replace(p1, selectedTheme['--body-background']);
+                        }
+                        return match; // Keep existing if it's already a static, non-default background
+                    });
+                }
+                
+                // 3. IMPORTANT: Explicitly remove `background-image` for specific classes
+                // These elements' background images are set purely by JavaScript's element.style.backgroundImage
+                // Having any `background-image` property in CSS (even 'none') can override JS.
+                // The current regex was too broad, simplified to specific elements.
+                // Since background-image is set by JS inline, these CSS rules shouldn't define it.
+                generatedCss = generatedCss.replace(/#pacman\.is-image\s*\{\s*background-image:\s*[^;]+;?\s*\}/g, '#pacman.is-image{}');
+                generatedCss = generatedCss.replace(/\.dot\.is-image\s*\{\s*background-image:\s*[^;]+;?\s*\}/g, '.dot.is-image{}');
+                generatedCss = generatedCss.replace(/\.ghost\.is-image\s*\{\s*background-image:\s*[^;]+;?\s*\}/g, '.ghost.is-image{}');
+                
+                // Ensure no background-image on emoji elements
+                generatedCss = generatedCss.replace(/(#pacman\.is-emoji\s*\{[^}]*?)background-image:\s*[^;]+;?/g, '$1');
+                generatedCss = generatedCss.replace(/(\.dot\.is-emoji\s*\{[^}]*?)background-image:\s*[^;]+;?/g, '$1');
+                generatedCss = generatedCss.replace(/(\.ghost\.is-emoji\s*\{[^}]*?)background-image:\s*[^;]+;?/g, '$1');
+
+                styleTag.textContent = generatedCss;
+            }
+
+            // IMPORTANT: Remove inline style attribute from the <html> and <body> tags
+            doc.documentElement.removeAttribute('style');
+            doc.body.removeAttribute('style'); // Also remove body inline styles if any
+
+            // --- Create the ZIP file ---
+            const zip = new JSZip();
+
+            zip.file("index.html", `<!DOCTYPE html>\n` + doc.documentElement.outerHTML);
+
+            // Create 'image' folder and include default pacman/ghost.svg if user uses default path
+            const imageFolder = zip.folder("image");
+            let needsPacmanSvg = false;
+            let needsGhostSvg = false;
+
+            if (currentDownloadConfig.pacmanAsset === 'image/pacman.svg') {
+                 needsPacmanSvg = true;
+            }
+            if (currentDownloadConfig.ghostAssets.some(asset => asset === 'image/ghost.svg')) {
+                 needsGhostSvg = true;
+            }
+
+            // Only add default SVGs if they are explicitly referenced and not replaced by Base64/Emoji
+            if (needsPacmanSvg) {
+                // New Pac-Man SVG path for a classic pie-chart look
+                // Center (50,50), Radius 50. Mouth opening of 45 degrees, centered around the positive X axis.
+                // Top lip point: 50 + 50*cos(-22.5), 50 + 50*sin(-22.5) => (96.195, 30.865)
+                // Bottom lip point: 50 + 50*cos(22.5), 50 + 50*sin(22.5) => (96.195, 69.135)
+                const pacmanSvgContent = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><path d="M 50,50 L 96.195,30.865 A 50,50 0 1 0 96.195,69.135 Z" fill="#FFD700"/></svg>`;
+                imageFolder.file("pacman.svg", pacmanSvgContent);
+                console.log('Included default pacman.svg in zip (new design).');
+            }
+            if (needsGhostSvg) {
+                 imageFolder.file("ghost.svg", `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><path d="M10 40 C10 10, 90 10, 90 40 L90 70 A10 10 0 0 1 80 80 L70 80 A10 10 0 0 1 60 70 L60 60 A10 10 0 0 0 50 50 A10 10 0 0 0 40 60 L40 70 A10 10 0 0 1 30 80 L20 80 A10 10 0 0 1 10 70 Z" fill="#FF0000"/><circle cx="35" cy="45" r="8" fill="#FFFFFF"/><circle cx="65" cy="45" r="8" fill="#FFFFFF"/><circle cx="35" cy="45" r="4" fill="#0000FF"/><circle cx="65" cy="45" r="4" fill="#0000FF"/></svg>`);
+                 console.log('Included default ghost.svg in zip.');
+            }
+
+            zip.generateAsync({type:"blob"})
+            .then(function(content) {
+                saveAs(content, "MagicalSprites_Game.zip");
+                displayGeneratorMessage('✅ ZIP 檔案已生成並開始下載！', 'success');
+                console.log('ZIP file generated and download initiated.');
+            })
+            .catch(error => {
+                console.error("ZIP Generation Error:", error);
+                displayGeneratorMessage('❌ ZIP 檔案生成失敗！', 'error');
+            });
+        }
+        
+        // START_REMOVE_GENERATOR_FUNCTION:initializePage
+        function initializePage() {
+            // Adjust game container height on initial load
+            if (gameContainer) {
+                const containerWidth = gameContainer.offsetWidth;
+                gameContainer.style.height = `${containerWidth * (3/4)}px`;
+            }
+
+            // Initialize generator UI if elements exist
+            if (document.getElementById('generator-toggle')) {
+                setupGenerator();
+            }
+            
+            // Apply initial settings for the live preview.
+            // This will call loadSettingsFromUI(), initializeSpritePoolCumulativeRates(),
+            // applyTheme(), and game.initGameWithConfig().
+            
+            // Initialize global `game` instance for the generator preview
+            game = new Game(); 
+
+            applySettings(); // This will trigger game.initGameWithConfig()
+            setupGameEventListeners(game); // Set up event listeners for the generator preview
+
+            // Enable download button once JSZip and FileSaver are confirmed to be loaded
+            // Use a small delay to ensure script execution order
+            setTimeout(() => {
+                if (typeof JSZip !== 'undefined' && typeof saveAs !== 'undefined') {
+                    if (downloadZipBtn) {
+                        downloadZipBtn.disabled = false;
+                        downloadZipBtn.classList.add('ready');
+                        downloadZipBtn.addEventListener('click', downloadGameZip);
+                        displayGeneratorMessage('生成系統已準備就緒，可開始設定或下載遊戲。', 'info');
+                    }
+                } else {
+                    console.error('JSZip or FileSaver library not loaded. Download button remains disabled.');
+                    displayGeneratorMessage('ZIP 下載函式庫未載入。請嘗試重新整理頁面。', 'error');
+                }
+            }, 500); // Check after 500ms
+        }
+        // END_REMOVE_GENERATOR_FUNCTION:initializePage
+
+        window.onload = initializePage;
+    </script>
+</body>
+</html>
